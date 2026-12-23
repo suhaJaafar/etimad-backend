@@ -32,21 +32,25 @@ What goes wrong:
 
 ## 3. The target workflow
 
-Every application moves through fixed statuses, and the API allows only these moves:
+Every application moves through fixed statuses, and the API allows only these moves. The first four are built (Phase 1) and follow the documents by themselves; the rest come with Phase 2:
 
-| Status              | العربية             | Reached when                                                       |
-|---------------------|---------------------|--------------------------------------------------------------------|
-| New                 | جديد                | the applicant submits                                              |
-| Incomplete          | ناقص                | a required document is missing, rejected by the officer or expired |
-| Complete            | مكتمل               | every required document is uploaded and verified                   |
-| Awaiting inspection | بانتظار الكشف       | an inspection is scheduled with an inspector                       |
-| Inspected           | تم الكشف            | the inspector files the report with photos                         |
-| Awaiting decision   | بانتظار قرار المدير | the officer sends the file to the approver                         |
-| Approved / Rejected | مقبول / مرفوض       | the approver decides, with notes                                   |
+| Status              | العربية             | Reached when                                                                          |
+|---------------------|---------------------|---------------------------------------------------------------------------------------|
+| Draft               | مسودة               | the applicant started online and hasn't submitted yet                                |
+| Under review        | قيد المراجعة        | nothing required is missing, and a document waits for the officer                    |
+| Incomplete          | ناقص                | a required document is missing, rejected by the officer or expired                   |
+| Complete            | مكتمل               | every required document is uploaded and verified                                     |
+| Awaiting inspection | بانتظار الكشف       | an inspection is scheduled with an inspector                                         |
+| Inspected           | تم الكشف            | the inspector files the report with its photos                                       |
+| Awaiting decision   | بانتظار قرار المدير | the officer sends the file to the approver                                           |
+| Approved / Rejected | مقبول / مرفوض       | the approver decides, with notes                                                     |
+
+"Under review" was first called "New". It is the same status, renamed because an application comes back to it whenever the applicant uploads a document the officer rejected, so it isn't always new.
 
 Rules the system enforces instead of people's memory:
 
-- Each applicant type (company, office) has a fixed checklist of required documents. The API works out what is missing ("missing: national ID, lease contract") at any time.
+- Each applicant type (company, office) has a fixed checklist of required documents, taken from the department's own checklists: 10 for a company, 6 for an office (see the README). The API works out what is missing ("missing: national ID, lease contract") at any time. A document is often several files (both sides of a card, every page of a contract), so each one takes up to 10.
+- Documents that expire (the license, the delivery services contract, a company's temporary post receipt) carry their expiry date from the officer's review; when it passes, the application goes back to incomplete and the applicant is told.
 - A file can't be scheduled for inspection while a required document is missing, unverified or expired.
 - A file can't reach the approver without the inspection report.
 - Every change records who made it, when, and from which IP (the activity log, already in place).
@@ -83,11 +87,15 @@ How it is built: the way the wedding backend plugs in an outside service (its `O
 | `admins`, `roles`, `permissions`   | Staff accounts and what they may do                                                                                                            | Done    |
 | `users`                            | Applicant accounts: name, email, phone                                                                                                         | Done    |
 | `activity_log`                     | Every change and sign-in, with the IP                                                                                                          | Done    |
-| `document_types`                   | The checklist: name, for a company, an office or both, required or optional, expires or not                                                    | Phase 1 |
-| `applications`                     | Applicant, type (company or office), name, governorate, address, location point, status, source (portal, registration website, paper archive) | Phase 1 |
-| `application_documents`            | The file (private disk), its type, status (pending, verified, rejected), expiry date, extracted data, AI flags, verified by and at              | Phase 1 |
+| `governorates`                     | Iraq's 19 governorates, matched in any spelling                                                                                                | Done    |
+| `document_types`                   | The checklist: name, instruction, for a company, an office or both, required or optional, expires or not                                       | Done    |
+| `applications`                     | Applicant, type (company or office), name, owner, phone, governorate, address, landmark, optional location point, status, source (portal, in person, paper file) | Done    |
+| `application_documents`            | One per type: status (pending, verified, rejected, expired), expiry date, rejection reason and note, reviewed by and at                        | Done    |
+| `application_document_files`       | The files of a document, on the private disk                                                                                                   | Done    |
+| `notifications`                    | The applicants' in-app notifications                                                                                                           | Done    |
+| Extracted data and AI flags        | On `application_documents`                                                                                                                     | Phase 3 |
 | `inspections`                      | Application, inspector, scheduled and visited at, checklist answers, notes, recommendation                                                     | Phase 2 |
-| `inspection_photos`                | The photos taken on site                                                                                                                       | Phase 2 |
+| `inspection_photos`                | The photos taken on site: many per inspection, like a document's files                                                                         | Phase 2 |
 | Decision columns on `applications` | Decision, notes, decided by and at                                                                                                             | Phase 2 |
 
 ## 7. Roadmap
@@ -97,24 +105,24 @@ Every phase ends with a working screen shown to the CEO, and each step is a task
 | Phase                         | Delivers                                                                                                                                                                                                     | Solves                                      |
 |-------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------|
 | 0. Foundation (done)          | Project setup, staff and applicant sign-in, roles and permissions, activity log, Arabic messages, API docs                                                                                                  | —                                           |
-| 1. Applications and checklist | Document types, applications, uploads, the missing-documents check, statuses and their rules, search and lists for the staff                                                                                | Incomplete files and time lost searching    |
+| 1. Applications and checklist (done) | Document types, applications, uploads, the missing-documents check, statuses and their rules, expiry, the applicants' notifications, search and lists for the staff, demo data, Docker | Incomplete files and time lost searching    |
 | 2. Inspection and decision    | Scheduling (the applicant proposes a time, the officer confirms it and assigns an inspector), the inspector's form with photos from the phone, the approver's one-page summary as a PDF, approve or reject | The two paper files sent to the CEO         |
 | 3. AI assist                  | Document check and data extraction on upload, flags on the review screen                                                                                                                                    | Wrong or expired documents slipping through |
 | 4. Old data                   | Import from the registration website; scan and classify the paper archive                                                                                                                                   | Two years of paper that can't be searched   |
 
 Phases 3 and 4 swap if the CEO puts the archive first (see the questions below).
 
-## 8. Questions for the CEO before Phase 1
+## 8. Questions for the CEO
 
-1. Which comes first: new applications, or the old paper archive?
-2. Who will use the system: the department's employee, the inspector, only you?
-3. What do you want to see when a file reaches you?
-4. The exact list of required documents for a company and for an office, and which of them expire.
-5. What the inspector checks on site (the inspection checklist).
+Answered before Phase 1: new applications come first (the archive follows); applicants apply online or the staff record them in person or from a paper file; the documents and their expiry are the department's checklists (section 3). Still open, for Phase 2:
+
+1. What do you want to see when a file reaches you?
+2. What the inspector checks on site (the inspection checklist), and how many photos a visit needs.
+3. Who schedules the visit: the applicant proposes a time and the officer confirms, or the officer sets it?
 
 ## 9. The existing registration website
 
-Hussein Alaa's registration website already collects new applications, their documents and appointments. Etimad builds on it rather than duplicating it: agree with him on the approach first (import its data, read its database, or later move its backend onto this API), get access to its repository and a walkthrough of its database, and have him review the integration before it is merged.
+Agreed with Hussein Alaa: Etimad is built on its own and doesn't depend on his registration website. Once Etimad is complete, his website's data can be imported (Phase 4); `applications.source` is where imported files will say so.
 
 ## 10. Conventions for the next features
 
@@ -126,4 +134,5 @@ Sign-in and authorization follow the fazaa backend (done). Everything else follo
 - New permission modules in `PermissionSeeder::MODULES`.
 - Every message through `__()`, with its Arabic line in `lang/ar.json`.
 - A factory per model and a feature test per endpoint.
-- `docs/database-schema.md` with the ER diagrams once the domain tables exist, and the wedding backend's single Docker image (Nginx, PHP-FPM, queue worker, cron) for UAT and production.
+- New tables drawn in `docs/database-schema.md`, and the demo data in `DemoSeeder` extended to show every new state.
+- The wedding backend's single Docker image (Nginx, PHP-FPM, queue worker, cron) for local, UAT and production.

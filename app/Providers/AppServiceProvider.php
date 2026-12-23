@@ -4,6 +4,11 @@ namespace App\Providers;
 
 use App\Enums\Guard;
 use App\Models\Admin;
+use App\Models\Application;
+use App\Models\ApplicationDocument;
+use App\Models\ApplicationDocumentFile;
+use App\Models\DocumentType;
+use App\Models\Governorate;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -35,6 +40,11 @@ class AppServiceProvider extends ServiceProvider
         // Polymorphic columns, such as activity_log.causer_type, store these aliases instead of class names.
         Relation::enforceMorphMap([
             'admin' => Admin::class,
+            'application' => Application::class,
+            'application_document' => ApplicationDocument::class,
+            'application_document_file' => ApplicationDocumentFile::class,
+            'document_type' => DocumentType::class,
+            'governorate' => Governorate::class,
             'role' => Role::class,
             'user' => User::class,
         ]);
@@ -64,6 +74,8 @@ class AppServiceProvider extends ServiceProvider
 
         // A non-numeric id is a 404, not a PostgreSQL type error.
         Route::pattern('id', '[0-9]+');
+        Route::pattern('documentId', '[0-9]+');
+        Route::pattern('fileId', '[0-9]+');
 
         Model::preventLazyLoading(! $this->app->isProduction());
     }

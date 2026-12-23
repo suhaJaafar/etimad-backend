@@ -1,0 +1,90 @@
+# One app container (Nginx + PHP-FPM + queue worker + cron via supervisord) and PostgreSQL.
+# Every setting below can be changed here, or in a `.env` next to this file (`${VAR:-default}`).
+services:
+    app:
+        build: .
+        restart: unless-stopped
+        ports:
+            - "${APP_PORT:-8000}:80"
+        environment:
+            APP_NAME: ${APP_NAME:-Etimad}
+            APP_ENV: ${APP_ENV:-local} # local | staging | production
+            APP_KEY: ${APP_KEY:-} # empty = generated once and kept in the storage volume
+            APP_DEBUG: ${APP_DEBUG:-true}
+            APP_URL: ${APP_URL:-http://localhost:8000}
+            FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000} # where password reset links point
+            APP_LOCALE: ${APP_LOCALE:-ar}
+            APP_FALLBACK_LOCALE: en
+            APP_FAKER_LOCALE: ar_SA
+
+            LOG_CHANNEL: stderr
+            LOG_LEVEL: ${LOG_LEVEL:-debug}
+
+            DB_CONNECTION: pgsql
+            DB_HOST: pgsql
+            DB_PORT: 5432
+            DB_DATABASE: ${DB_DATABASE:-etimad}
+            DB_USERNAME: ${DB_USERNAME:-etimad}
+            DB_PASSWORD: ${DB_PASSWORD:-password}
+
+            SESSION_DRIVER: database
+            SESSION_LIFETIME: 120
+            SESSION_ENCRYPT: "false"
+            SESSION_DOMAIN: ${SESSION_DOMAIN:-}
+            CACHE_STORE: database
+            QUEUE_CONNECTION: database
+            FILESYSTEM_DISK: local
+            BCRYPT_ROUNDS: 12
+
+            MAIL_MAILER: ${MAIL_MAILER:-log}
+            MAIL_HOST: ${MAIL_HOST:-127.0.0.1}
+            MAIL_PORT: ${MAIL_PORT:-2525}
+            MAIL_USERNAME: ${MAIL_USERNAME:-}
+            MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+            MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-hello@example.com}
+            MAIL_FROM_NAME: ${APP_NAME:-Etimad}
+
+            SWAGGER_TITLE: Etimad API
+            SWAGGER_ENABLED: ${SWAGGER_ENABLED:-} # empty = on everywhere but production
+
+            SEED: ${SEED:-false} # true = run the seeders on start (demo data outside production)
+        volumes:
+            # Includes the uploaded documents (storage/app/private): back it up with the database.
+            - app-storage:/var/www/html/storage
+            # Local development: uncomment to edit the code without rebuilding the image.
+            # - .:/var/www/html
+        depends_on:
+            pgsql:
+                condition: service_healthy
+        healthcheck:
+            test: ["CMD", "curl", "-fsS", "http://127.0.0.1/up"]
+            interval: 15s
+            timeout: 5s
+            retries: 5
+            start_period: 60s
+
+    pgsql:
+        image: postgres:17-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: ${DB_DATABASE:-etimad}
+            POSTGRES_USER: ${DB_USERNAME:-etimad}
+            POSTGRES_PASSWORD: ${DB_PASSWORD:-password}
+        volumes:
+            - pgsql-data:/var/lib/postgresql/data
+        # Uncomment to reach the database from your machine (e.g. TablePlus) on 127.0.0.1:5433.
+        # ports:
+        #     - "127.0.0.1:${FORWARD_DB_PORT:-5433}:5432"
+        healthcheck:
+            test:
+                [
+                    "CMD-SHELL",
+                    'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"',
+                ]
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+volumes:
+    app-storage:
+    pgsql-data:

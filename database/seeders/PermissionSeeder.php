@@ -17,6 +17,8 @@ class PermissionSeeder extends Seeder
     public const MODULES = [
         'admin' => [
             'admins' => ['view', 'create', 'edit', 'delete'],
+            'applications' => ['view', 'create', 'edit', 'review', 'delete'],
+            'document_types' => ['view', 'create', 'edit', 'delete'],
             'roles' => ['view', 'create', 'edit', 'delete'],
             'users' => ['view', 'create', 'edit', 'delete'],
         ],

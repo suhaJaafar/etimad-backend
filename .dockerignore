@@ -1,0 +1,15 @@
+# The image copies the project: keep secrets, dependencies and local runtime files out of it.
+.env
+.env.*
+.git
+.github
+.claude
+.idea
+.vscode
+bootstrap/cache/*.php
+node_modules
+public/hot
+public/storage
+storage
+tests
+vendor

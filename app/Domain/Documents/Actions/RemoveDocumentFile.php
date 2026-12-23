@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Domain\Documents\Actions;
+
+use App\Domain\Applications\Actions\RefreshApplicationStatus;
+use App\Enums\DocumentStatus;
+use App\Models\Application;
+use App\Models\ApplicationDocument;
+use App\Models\ApplicationDocumentFile;
+use App\Services\DocumentFileService;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+
+class RemoveDocumentFile
+{
+    public function __construct(private DocumentFileService $files, private RefreshApplicationStatus $refreshStatus) {}
+
+    /**
+     * Take a file off a document waiting for review, such as a photo uploaded by mistake. A document left without files
+     * is removed, so it shows as not uploaded again.
+     */
+    public function handle(Application $application, ApplicationDocument $document, ApplicationDocumentFile $file): void
+    {
+        if ($document->status !== DocumentStatus::Pending) {
+            throw new ConflictHttpException(__('Files can only be removed while the document waits for review.'));
+        }
+
+        DB::transaction(function () use ($application, $document, $file): void {
+            $file->delete();
+
+            if (! $document->files()->exists()) {
+                $document->delete();
+            }
+
+            $this->refreshStatus->handle($application);
+        });
+
+        $this->files->delete([$file->path]);
+    }
+}

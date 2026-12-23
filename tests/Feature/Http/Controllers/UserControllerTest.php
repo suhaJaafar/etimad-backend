@@ -1,8 +1,11 @@
 <?php
 
 use App\Models\Activity;
+use App\Models\Application;
 use App\Models\User;
+use App\Notifications\ApplicationCompleted;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Hash;
 
 beforeEach(function () {
@@ -136,6 +139,17 @@ it('deletes a user with their sessions', function () {
 
     expect(User::find($user->id))->toBeNull()
         ->and($user->tokens()->count())->toBe(0);
+});
+
+it('deletes a user\'s notifications with them, and keeps their application without an account', function () {
+    $admin = adminWith(['users.delete']);
+    $application = Application::factory()->submitted()->create();
+    $application->user->notifyNow(new ApplicationCompleted($application));
+
+    $this->actingAs($admin, 'admin')->deleteJson("/api/admin/users/{$application->user_id}")->assertOk();
+
+    expect(DatabaseNotification::count())->toBe(0)
+        ->and($application->fresh()->user_id)->toBeNull();
 });
 
 it('returns 404 for an unknown user', function () {

@@ -1,0 +1,3 @@
+# Laravel scheduler (routes/console.php). Output goes to the container log.
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+* * * * * root runuser -u www-data -- sh -c '. /etc/container.env && cd /var/www/html && php artisan schedule:run --no-interaction' >> /proc/1/fd/1 2>&1

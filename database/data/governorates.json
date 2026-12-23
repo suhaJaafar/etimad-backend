@@ -1,0 +1,341 @@
+[
+    {
+        "geonames_id": 98180,
+        "iso_code": "IQ-BG",
+        "name_ar": "بغداد",
+        "name_en": "Baghdad",
+        "aliases": [
+            "Amānat Baghdād",
+            "أمانة العاصمة",
+            "أمانة بغداد",
+            "استان بغداد",
+            "Bexdad",
+            "پارێزگای بەغدا"
+        ],
+        "latitude": 33.31667,
+        "longitude": 44.36667,
+        "sort_order": 1
+    },
+    {
+        "geonames_id": 89341,
+        "iso_code": "IQ-BA",
+        "name_ar": "البصرة",
+        "name_en": "Basra",
+        "aliases": [
+            "استان بصره",
+            "Parêzgeha Besreyê",
+            "Basrah"
+        ],
+        "latitude": 30.41667,
+        "longitude": 47.41667,
+        "sort_order": 2
+    },
+    {
+        "geonames_id": 92877,
+        "iso_code": "IQ-NI",
+        "name_ar": "نينوى",
+        "name_en": "Nineveh",
+        "aliases": [
+            "پارێزگای نەینەوا",
+            "نەینەوا",
+            "Parêzgeha Neynewa",
+            "نینوا",
+            "الموصل",
+            "Mosul",
+            "Ninawa"
+        ],
+        "latitude": 36.08333,
+        "longitude": 42.5,
+        "sort_order": 3
+    },
+    {
+        "geonames_id": 95445,
+        "iso_code": "IQ-AR",
+        "name_ar": "أربيل",
+        "name_en": "Erbil",
+        "aliases": [
+            "Hewlêr",
+            "Parêzgeha Hewlêr",
+            "محافظة إربل",
+            "پارێزگای ھەولێر",
+            "هولير",
+            "هەولێر",
+            "Arbil",
+            "Irbil",
+            "Hawler"
+        ],
+        "latitude": 36.33333,
+        "longitude": 44.2,
+        "sort_order": 4
+    },
+    {
+        "geonames_id": 99592,
+        "iso_code": "IQ-AN",
+        "name_ar": "الأنبار",
+        "name_en": "Al-Anbar",
+        "aliases": [
+            "Ad Dulaym",
+            "استان انبار",
+            "Parêzgeha Enbarê",
+            "پارێزگای ئەنبار",
+            "Dulaim Province",
+            "Ramadi Province",
+            "الرمادي"
+        ],
+        "latitude": 33.54402,
+        "longitude": 41.31751,
+        "sort_order": 5
+    },
+    {
+        "geonames_id": 98227,
+        "iso_code": "IQ-BB",
+        "name_ar": "بابل",
+        "name_en": "Babil",
+        "aliases": [
+            "Babylon Governorate",
+            "پارێزگای بابل",
+            "استان بابل",
+            "Parêzgeha Babilê",
+            "الحلة",
+            "Hillah",
+            "Hilla"
+        ],
+        "latitude": 32.53333,
+        "longitude": 44.61667,
+        "sort_order": 6
+    },
+    {
+        "geonames_id": 98465,
+        "iso_code": "IQ-SU",
+        "name_ar": "السليمانية",
+        "name_en": "Sulaymaniyah",
+        "aliases": [
+            "As Sulaymānīyah",
+            "پارێزگای سلێمانی",
+            "سلێمانی",
+            "Parêzgeha Silêmaniyê",
+            "Silêmanî",
+            "استان سلیمانیه",
+            "Sulaimaniya",
+            "Slemani"
+        ],
+        "latitude": 35.4,
+        "longitude": 45.33333,
+        "sort_order": 7
+    },
+    {
+        "geonames_id": 89693,
+        "iso_code": "IQ-WA",
+        "name_ar": "واسط",
+        "name_en": "Wasit",
+        "aliases": [
+            "al-Kūt",
+            "پارێزگای واسیت",
+            "استان واسط",
+            "Parêzgeha Wasit",
+            "الكوت"
+        ],
+        "latitude": 32.75,
+        "longitude": 45.41667,
+        "sort_order": 8
+    },
+    {
+        "geonames_id": 98862,
+        "iso_code": "IQ-NA",
+        "name_ar": "النجف",
+        "name_en": "Najaf",
+        "aliases": [
+            "An Najaf",
+            "An Najaf Al Ashraf",
+            "Al Najaf Al Ashraf",
+            "النجف الأشرف"
+        ],
+        "latitude": 31.25,
+        "longitude": 43.83333,
+        "sort_order": 9
+    },
+    {
+        "geonames_id": 98410,
+        "iso_code": "IQ-KI",
+        "name_ar": "كركوك",
+        "name_en": "Kirkuk",
+        "aliases": [
+            "At-Ta'mim Governorate",
+            "Nationalization Province",
+            "Kerkûk",
+            "محافظة التأميم",
+            "Karkūk",
+            "پارێزگای کەرکووک",
+            "کەرکووک",
+            "Parêzgeha Kerkûke",
+            "استان کرکوک"
+        ],
+        "latitude": 35.36667,
+        "longitude": 44.13333,
+        "sort_order": 10
+    },
+    {
+        "geonames_id": 97019,
+        "iso_code": "IQ-DQ",
+        "name_ar": "ذي قار",
+        "name_en": "Dhi Qar",
+        "aliases": [
+            "Thi-Qar Muhafadha",
+            "An Nāşirīyah",
+            "Muntafiq",
+            "Dhigar",
+            "Al Muntafik",
+            "Al Nasiriya",
+            "الناصرية",
+            "استان ذی‌قار",
+            "Zîqar",
+            "پارێزگای زیقار",
+            "Nasiriyah",
+            "Thi Qar"
+        ],
+        "latitude": 31.25,
+        "longitude": 46.25,
+        "sort_order": 11
+    },
+    {
+        "geonames_id": 97270,
+        "iso_code": "IQ-DA",
+        "name_ar": "دهوك",
+        "name_en": "Duhok",
+        "aliases": [
+            "Muhafadha Dhok",
+            "Duhuk",
+            "Dahūk",
+            "Dihok",
+            "Parêzgeha Dihokê",
+            "Dohuk",
+            "استان دهوک",
+            "پارێزگای دھۆک",
+            "دهۆک"
+        ],
+        "latitude": 37.06667,
+        "longitude": 43.13333,
+        "sort_order": 12
+    },
+    {
+        "geonames_id": 96965,
+        "iso_code": "IQ-DI",
+        "name_ar": "ديالى",
+        "name_en": "Diyala",
+        "aliases": [
+            "Muhafadha Diala",
+            "استان دیاله",
+            "Parêzgeha Diyaleyê",
+            "پارێزگای دیالە",
+            "بعقوبة",
+            "Baqubah",
+            "Baquba"
+        ],
+        "latitude": 34,
+        "longitude": 45,
+        "sort_order": 13
+    },
+    {
+        "geonames_id": 94823,
+        "iso_code": "IQ-KA",
+        "name_ar": "كربلاء",
+        "name_en": "Karbala",
+        "aliases": [
+            "پارێزگای کەربەلا",
+            "استان کربلا",
+            "Parêzgeha Kerbela",
+            "Kerbala"
+        ],
+        "latitude": 32.5,
+        "longitude": 43.83333,
+        "sort_order": 14
+    },
+    {
+        "geonames_id": 91695,
+        "iso_code": "IQ-SD",
+        "name_ar": "صلاح الدين",
+        "name_en": "Salah ad Din",
+        "aliases": [
+            "Salahuddin",
+            "Şalāḩ ad Dīn",
+            "Saladin Governorate",
+            "Salah Al-Din Governorate",
+            "استان صلاح‌الدین",
+            "Selahedîn",
+            "پارێزگای سەلاحەددین",
+            "تكريت",
+            "Tikrit"
+        ],
+        "latitude": 34.5,
+        "longitude": 43.65,
+        "sort_order": 15
+    },
+    {
+        "geonames_id": 93540,
+        "iso_code": "IQ-MA",
+        "name_ar": "ميسان",
+        "name_en": "Maysan",
+        "aliases": [
+            "Amarah Province",
+            "استان میسان",
+            "Meysan",
+            "پارێزگای میسان",
+            "Parêzgeha Meysan",
+            "العمارة",
+            "Missan"
+        ],
+        "latitude": 31.9,
+        "longitude": 47.06667,
+        "sort_order": 16
+    },
+    {
+        "geonames_id": 99032,
+        "iso_code": "IQ-MU",
+        "name_ar": "المثنى",
+        "name_en": "Muthanna",
+        "aliases": [
+            "Southern Desert Territory",
+            "استان مثنی",
+            "Parêzgeha Musena",
+            "پارێزگای موسەنا",
+            "السماوة",
+            "Samawah"
+        ],
+        "latitude": 30.25,
+        "longitude": 45.33333,
+        "sort_order": 17
+    },
+    {
+        "geonames_id": 99022,
+        "iso_code": "IQ-QA",
+        "name_ar": "القادسية",
+        "name_en": "Al-Qadisiyah",
+        "aliases": [
+            "Muhafadha Qadissiya",
+            "الديوانية",
+            "Al-Diwaniyah Governorate",
+            "پارێزگای قادسیە",
+            "استان قادسیه",
+            "Parêzgeha Qadisiye",
+            "Qadisiyyah"
+        ],
+        "latitude": 31.91667,
+        "longitude": 45.08333,
+        "sort_order": 18
+    },
+    {
+        "geonames_id": 12218240,
+        "iso_code": "IQ-HA",
+        "name_ar": "حلبجة",
+        "name_en": "Halabja",
+        "aliases": [
+            "پارێزگای ھەڵەبجە",
+            "Parêzgeha Helebceyê",
+            "استان حلبچه",
+            "هەڵەبجە"
+        ],
+        "latitude": 35.18445,
+        "longitude": 45.99333,
+        "sort_order": 19
+    }
+]
