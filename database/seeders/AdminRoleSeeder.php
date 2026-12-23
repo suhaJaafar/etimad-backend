@@ -15,11 +15,26 @@ class AdminRoleSeeder extends Seeder
      */
     public const ROLES = [
         'Super Admin' => ['locked' => true, 'permissions' => '*'],
-        // Takes in the applications and reviews their documents; the staff can change it like any other role.
+        // Takes in the applications, reviews their documents, schedules the inspections and sends them for the decision.
+        // The staff can change these roles like any other.
         'Registration Officer' => ['locked' => false, 'permissions' => [
             'applications' => ['view', 'create', 'edit', 'review'],
+            'dashboard' => ['view'],
             'document_types' => ['view'],
+            'inspections' => ['view', 'schedule'],
             'users' => ['view'],
+        ]],
+        // Visits the sites, uploads the photos and files the reports.
+        'Field Inspector' => ['locked' => false, 'permissions' => [
+            'applications' => ['view'],
+            'inspections' => ['view', 'report'],
+        ]],
+        // Approves or rejects the applications the officers send.
+        'Approver' => ['locked' => false, 'permissions' => [
+            'applications' => ['view', 'decide'],
+            'dashboard' => ['view'],
+            'document_types' => ['view'],
+            'inspections' => ['view'],
         ]],
     ];
 

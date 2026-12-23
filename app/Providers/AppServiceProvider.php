@@ -9,6 +9,8 @@ use App\Models\ApplicationDocument;
 use App\Models\ApplicationDocumentFile;
 use App\Models\DocumentType;
 use App\Models\Governorate;
+use App\Models\Inspection;
+use App\Models\InspectionPhoto;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -45,6 +47,8 @@ class AppServiceProvider extends ServiceProvider
             'application_document_file' => ApplicationDocumentFile::class,
             'document_type' => DocumentType::class,
             'governorate' => Governorate::class,
+            'inspection' => Inspection::class,
+            'inspection_photo' => InspectionPhoto::class,
             'role' => Role::class,
             'user' => User::class,
         ]);
@@ -76,6 +80,7 @@ class AppServiceProvider extends ServiceProvider
         Route::pattern('id', '[0-9]+');
         Route::pattern('documentId', '[0-9]+');
         Route::pattern('fileId', '[0-9]+');
+        Route::pattern('photoId', '[0-9]+');
 
         Model::preventLazyLoading(! $this->app->isProduction());
     }

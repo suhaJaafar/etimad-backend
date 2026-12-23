@@ -49,7 +49,7 @@ erDiagram
     }
 ```
 
-## Applications and documents
+## Applications, documents and inspections
 
 ```mermaid
 erDiagram
@@ -60,6 +60,10 @@ erDiagram
     DOCUMENT_TYPES ||--o{ APPLICATION_DOCUMENTS : "document_type_id (restrict)"
     ADMINS |o--o{ APPLICATION_DOCUMENTS : "reviewed_by_admin_id (null on delete)"
     APPLICATION_DOCUMENTS ||--o{ APPLICATION_DOCUMENT_FILES : "cascade delete"
+    ADMINS |o--o{ APPLICATIONS : "decided_by_admin_id (null on delete)"
+    APPLICATIONS ||--o| INSPECTIONS : "application_id (unique, cascade delete)"
+    ADMINS |o--o{ INSPECTIONS : "inspector_admin_id, scheduled_by_admin_id (null on delete)"
+    INSPECTIONS ||--o{ INSPECTION_PHOTOS : "cascade delete"
 
     GOVERNORATES {
         bigint id PK
@@ -87,7 +91,8 @@ erDiagram
         bigint user_id FK "nullable, unique"
         tinyint type "1 Company, 2 Office"
         tinyint source "1 Portal, 2 WalkIn, 3 PaperFile"
-        tinyint status "1 Draft, 2 UnderReview, 3 Incomplete, 4 Complete"
+        tinyint status "1 Draft, 2 UnderReview, 3 Incomplete, 4 Complete, 5 AwaitingInspection, 6 Inspected, 7 AwaitingDecision, 8 Approved, 9 Rejected"
+        timestamp status_changed_at "nullable, indexed with status"
         string name
         string owner_name
         string phone "+9647..."
@@ -100,6 +105,9 @@ erDiagram
         text search_key "name and owner, spelling-proof"
         bigint created_by_admin_id FK "nullable"
         timestamp submitted_at "nullable"
+        bigint decided_by_admin_id FK "nullable"
+        timestamp decided_at "nullable"
+        text decision_note "nullable, the applicant reads it"
     }
     APPLICATION_DOCUMENTS {
         bigint id PK
@@ -121,6 +129,25 @@ erDiagram
         int size "bytes"
         tinyint sort_order
     }
+    INSPECTIONS {
+        bigint id PK
+        bigint application_id FK "unique"
+        bigint inspector_admin_id FK "nullable"
+        bigint scheduled_by_admin_id FK "nullable"
+        timestamp scheduled_at "UTC, indexed"
+        boolean recommended "nullable until reported"
+        text notes "nullable, staff only"
+        timestamp reported_at "nullable"
+    }
+    INSPECTION_PHOTOS {
+        bigint id PK
+        bigint inspection_id FK
+        string path "private disk"
+        string original_name
+        string mime_type
+        int size "bytes"
+        tinyint sort_order
+    }
 ```
 
 `activity_log` (Spatie Activitylog) records every change and sign-in, with `subject` and `causer` as morphs and the client `ip_address`; it is left out of the diagrams.
@@ -129,15 +156,20 @@ erDiagram
 
 | Rule | Where |
 | --- | --- |
-| The status follows the documents: incomplete while a required document is missing, rejected or expired; under review while one is pending; complete once every one is verified. It is stored, so lists filter and count by it, and worked out again whenever a document, the application's type or the catalogue changes | `Checklist`, `RefreshApplicationStatus` |
+| Up to complete, the status follows the documents: incomplete while a required document is missing, rejected or expired; under review while one is pending; complete once every one is verified. It is stored, so lists filter and count by it, and worked out again whenever a document, the application's type or the catalogue changes | `Checklist`, `RefreshApplicationStatus` |
+| From complete, the staff move the status: an inspection is scheduled (5), its report filed (6), the file sent for the decision (7), approved (8) or rejected (9). A document that changes then doesn't move the status; it shows as a problem, and sending or approving waits until every required document is verified again | `ApplicationStatus::followsDocuments()`, `ScheduleInspection`, `FileInspectionReport`, `SendForDecision`, `DecideApplication` |
+| Every status change stamps `status_changed_at`, which the late flags measure from | `Application::status()` |
+| One inspection per application, by one inspector; the report needs at least one photo and `recommended`, holds up to `ETIMAD_INSPECTION_MAX_PHOTOS` photos, and nothing about the visit changes once it is filed | unique index, `EnsureCanReport`, `UploadInspectionPhotos` |
+| A rejected application is closed: its documents can't change and don't expire | `ApplicationStatus::isClosed()`, `UploadDocumentFiles`, `ExpireDocuments` |
+| Late and problem are worked out, not stored: each rule is a query for the counts and filters and a check for one application's badges, kept side by side so they agree | `LateReason`, `Problem` |
 | A draft keeps its status until the applicant submits it; an application the staff record is submitted at once | `CreateApplication`, `SubmitApplication` |
 | One document per type per application; its files are its pages and sides, up to 10 | unique index, `ApplicationDocument::MAX_FILES` |
 | A verified document is locked; a rejected or expired one is replaced by the next upload, which waits for review again | `UploadDocumentFiles`, `DocumentStatus::canTransitionTo()` |
 | A document is valid through its `expires_on`; `documents:expire` (daily) expires the ones past it | `ExpireDocuments` |
 | The catalogue decides what each application is asked for: `applies_to`, `is_required` and `is_active`. A type with uploads can't be deleted, only deactivated | `DocumentType`, `DeleteDocumentType` |
 | An account follows at most one application; deleting the account keeps the application, without the account | `applications.user_id` (unique, null on delete) |
-| Files live on the private `local` disk under `applications/{application}/{document}/`; they are reached only through signed URLs valid for 30 minutes | `DocumentFileService` |
-| Deleting an application deletes its documents, their files on the disk, and their rows | `DeleteApplication`, cascades |
+| Files live on the private `local` disk under `applications/{application}/{document}/`, inspection photos under `applications/{application}/inspection/`; they are reached only through signed URLs valid for 30 minutes | `DocumentFileService` |
+| Deleting an application deletes its documents, its inspection, their files on the disk, and their rows | `DeleteApplication`, cascades |
 | `search_key` holds the name and owner normalized by `ArabicText` (hamza forms, ta marbuta, the article), so a search finds any spelling | `Application::name()`, `Application::search()` |
 | Status, type, source and reason columns are `unsignedTinyInteger` backed by the int enums in `app/Enums` | `ApplicationStatus`, `ApplicantType`, `ApplicationSource`, `DocumentStatus`, `RejectionReason` |
 

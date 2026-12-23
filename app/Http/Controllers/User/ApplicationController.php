@@ -54,10 +54,11 @@ class ApplicationController extends Controller
     }
 
     /**
-     * The application as its applicant sees it: the checklist with their files, without the staff's names.
+     * The application as its applicant sees it: the checklist with their files, when the inspection is and the decision,
+     * without the staff's names or notes.
      */
     public static function details(Application $application): ApplicationResource
     {
-        return new ApplicationResource($application->load(['governorate', 'documents.files']));
+        return new ApplicationResource($application->load(['governorate', 'documents.files', 'inspection']));
     }
 }

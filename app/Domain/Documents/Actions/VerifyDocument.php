@@ -25,6 +25,10 @@ class VerifyDocument
             throw new ConflictHttpException(__('This application is not submitted yet, so its documents can\'t be reviewed.'));
         }
 
+        if ($application->status->isClosed()) {
+            throw new ConflictHttpException(__('This application was rejected, so its documents can\'t change.'));
+        }
+
         if (! $document->status->canTransitionTo(DocumentStatus::Verified)) {
             throw new ConflictHttpException(__('Only a document waiting for review or rejected can be verified.'));
         }

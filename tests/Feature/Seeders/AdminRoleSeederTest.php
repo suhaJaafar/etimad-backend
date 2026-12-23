@@ -20,18 +20,35 @@ it('seeds a locked Super Admin role with every admin permission, only once', fun
         ->and($owner->fresh()->hasPermissionTo('users.delete'))->toBeFalse();
 });
 
-it('seeds a Registration Officer who takes in and reviews applications but manages nothing else', function () {
+it('seeds the working roles with only what their job needs', function (string $name, array $permissions) {
     $this->seed([PermissionSeeder::class, AdminRoleSeeder::class]);
 
-    $officer = Role::query()->forGuard(Guard::Admin)->firstWhere('name', 'Registration Officer');
+    $role = Role::query()->forGuard(Guard::Admin)->firstWhere('name', $name);
 
-    expect($officer->is_locked)->toBeFalse()
-        ->and($officer->permissions->pluck('name')->sort()->values()->all())->toBe([
-            'applications.create',
-            'applications.edit',
-            'applications.review',
-            'applications.view',
-            'document_types.view',
-            'users.view',
-        ]);
-});
+    expect($role->is_locked)->toBeFalse()
+        ->and($role->permissions->pluck('name')->sort()->values()->all())->toBe($permissions);
+})->with([
+    'the officer takes in, reviews and schedules' => ['Registration Officer', [
+        'applications.create',
+        'applications.edit',
+        'applications.review',
+        'applications.view',
+        'dashboard.view',
+        'document_types.view',
+        'inspections.schedule',
+        'inspections.view',
+        'users.view',
+    ]],
+    'the inspector reports on visits' => ['Field Inspector', [
+        'applications.view',
+        'inspections.report',
+        'inspections.view',
+    ]],
+    'the approver decides' => ['Approver', [
+        'applications.decide',
+        'applications.view',
+        'dashboard.view',
+        'document_types.view',
+        'inspections.view',
+    ]],
+]);

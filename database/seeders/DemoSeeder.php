@@ -3,12 +3,17 @@
 namespace Database\Seeders;
 
 use App\Domain\Applications\Actions\CreateApplication;
+use App\Domain\Applications\Actions\DecideApplication;
+use App\Domain\Applications\Actions\SendForDecision;
 use App\Domain\Applications\Actions\StartApplication;
 use App\Domain\Applications\Actions\SubmitApplication;
 use App\Domain\Documents\Actions\ExpireDocuments;
 use App\Domain\Documents\Actions\RejectDocument;
 use App\Domain\Documents\Actions\UploadDocumentFiles;
 use App\Domain\Documents\Actions\VerifyDocument;
+use App\Domain\Inspections\Actions\FileInspectionReport;
+use App\Domain\Inspections\Actions\ScheduleInspection;
+use App\Domain\Inspections\Actions\UploadInspectionPhotos;
 use App\Enums\ApplicantType;
 use App\Enums\ApplicationSource;
 use App\Enums\Guard;
@@ -33,11 +38,12 @@ use Random\Engine\Mt19937;
 use Random\Randomizer;
 
 /**
- * Realistic demo data, so the frontend can build its pages before the APIs are finished: the staff, and twenty companies
- * and offices across Iraq at every stage of their application, from a draft to complete, through rejected, expired and
- * uploaded-again documents, with applications recorded in person and from old paper files. Everything goes through the
+ * Realistic demo data, so the frontend can build its pages before the APIs are finished: the staff, and companies and
+ * offices across Iraq at every stage of their application, from a draft to approved or rejected, through rejected,
+ * expired and uploaded-again documents, site inspections on time, overdue and not recommended, and late applications,
+ * with applications recorded in person and from old paper files. Everything goes through the
  * same Actions as the API with the clock wound back, so the statuses, the review history and the applicants'
- * notifications are what production would have written. The scans are generated stand-ins.
+ * notifications are what production would have written. The scans and the site photos are generated stand-ins.
  *
  * It doesn't use Faker, which is a dev dependency, so it also runs on the UAT image. It adds nothing when applications
  * already exist, and never runs in production.
@@ -68,6 +74,9 @@ class DemoSeeder extends Seeder
         ['Super Admin', 'سارة عبد الرحمن النعيمي', 'admin@etimad.example'],
         ['Registration Officer', 'زينب علي الموسوي', 'officer@etimad.example'],
         ['Registration Officer', 'مصطفى جاسم الربيعي', 'officer2@etimad.example'],
+        ['Field Inspector', 'حسن فلاح العبودي', 'inspector@etimad.example'],
+        ['Field Inspector', 'كرار محمد الشمري', 'inspector2@etimad.example'],
+        ['Approver', 'محمد عبد الله الحسيني', 'approver@etimad.example'],
     ];
 
     /**
@@ -97,6 +106,13 @@ class DemoSeeder extends Seeder
         [ApplicantType::Office, 'مكتب العمارة للتوصيل', 'جاسم محمد الساعدي', 'IQ-MA', 'العمارة، حي الحسين', 'قرب جسر العمارة', 'expired'],
         [ApplicantType::Office, 'مكتب الديوانية السريع', 'فراس عباس الخزاعي', 'IQ-QA', 'الديوانية، حي العسكري', 'قرب ساحة الساعة', 'complete'],
         [ApplicantType::Office, 'مكتب كركوك للتوصيل', 'دلشاد كمال أحمد', 'IQ-KI', 'كركوك، حي الواسطي', 'قرب قلعة كركوك', 'review'],
+        [ApplicantType::Company, 'شركة المنصور الحديثة للتوصيل', 'باسم حميد الدراجي', 'IQ-BG', 'المنصور، شارع الأميرات', 'قرب جامع الملوكي', 'scheduled'],
+        [ApplicantType::Office, 'مكتب الزبير للتوصيل', 'قاسم عبد الحسين البدران', 'IQ-BA', 'الزبير، حي الشهداء', 'قرب سوق الزبير', 'overdue'],
+        [ApplicantType::Company, 'شركة سامراء للخدمات اللوجستية', 'خالد إبراهيم السامرائي', 'IQ-SD', 'سامراء، حي القادسية', 'قرب الملوية', 'inspected'],
+        [ApplicantType::Office, 'مكتب الكاظمية للتوصيل', 'علاء رزاق الكاظمي', 'IQ-BG', 'الكاظمية، شارع باب المراد', 'قرب ساحة عدن', 'not_recommended'],
+        [ApplicantType::Company, 'شركة دهوك للتوصيل السريع', 'شيروان صالح حسن', 'IQ-DA', 'دهوك، شارع زاخو', 'قرب جامعة دهوك', 'awaiting_decision'],
+        [ApplicantType::Company, 'شركة الحلة الأولى للتوصيل', 'مهند كاظم الجنابي', 'IQ-BB', 'الحلة، شارع 40', 'قرب ساحة الاحتفالات', 'approved'],
+        [ApplicantType::Office, 'مكتب السماوة للتوصيل', 'حامد عزيز الزيادي', 'IQ-MU', 'السماوة، حي الجمهوري', 'قرب جسر السماوة', 'rejected'],
     ];
 
     /**
@@ -155,6 +171,11 @@ class DemoSeeder extends Seeder
         private VerifyDocument $verifyDocument,
         private RejectDocument $rejectDocument,
         private ExpireDocuments $expireDocuments,
+        private ScheduleInspection $scheduleInspection,
+        private UploadInspectionPhotos $uploadPhotos,
+        private FileInspectionReport $fileReport,
+        private SendForDecision $sendForDecision,
+        private DecideApplication $decideApplication,
     ) {}
 
     /**
@@ -291,7 +312,70 @@ class DemoSeeder extends Seeder
                 $reviewed->addDays(3),
             ),
             'receipt' => $this->tellReceipt($application, $required, $officer, $uploaded, $submitted, $reviewed),
+            'scheduled', 'overdue', 'inspected', 'not_recommended', 'awaiting_decision', 'approved', 'rejected' => $this->tellInspected(
+                $this->review($this->submit($application, $required, $uploaded, $submitted), $required, $officer, $reviewed),
+                $story,
+                $officer,
+                $reviewed,
+            ),
         };
+    }
+
+    /**
+     * A complete application on its way through the site inspection to the decision. The visit is at ten in the morning
+     * where the staff are, a few days after it was set; the inspector files the report the same day.
+     */
+    private function tellInspected(Application $application, string $story, Admin $officer, CarbonImmutable $reviewed): void
+    {
+        $inspector = $this->staff[$this->random->getInt(0, 1) === 0 ? 'inspector' : 'inspector2'];
+        $today = $this->now->setTimezone(config('etimad.timezone'))->startOfDay();
+        // How many days from today the visit is: ahead for one still to come, behind for the rest.
+        $visitDay = match ($story) {
+            'scheduled' => 3,
+            'overdue' => -3,
+            'inspected', 'not_recommended' => -4,
+            'awaiting_decision' => -14,
+            'approved' => -45,
+            'rejected' => -30,
+        };
+        $visit = $today->addDays($visitDay)->setTime(10, 0)->utc();
+        $scheduledOn = max($reviewed->addDay(), $visit->subDays(5));
+
+        Date::setTestNow($scheduledOn);
+        $inspection = $this->scheduleInspection->handle($application, $inspector, $visit, $officer);
+
+        if (in_array($story, ['scheduled', 'overdue'], true)) {
+            return;
+        }
+
+        $recommended = ! in_array($story, ['not_recommended', 'rejected'], true);
+
+        Date::setTestNow($visit->addHours(2));
+        $this->uploadPhotos->handle($inspection, $inspector, array_map(
+            fn (int $photo) => $this->scan(PlaceholderFile::card($this->random->getInt(0, 359)), "site-photo-{$photo}.png"),
+            range(1, $this->random->getInt(3, 8)),
+        ));
+        Date::setTestNow($visit->addHours(4));
+        $this->fileReport->handle($application, $inspection, $inspector, $recommended, $recommended ? null : 'المقر غير مطابق للعنوان المسجل، ولا توجد لوحة تعريفية.');
+
+        if (in_array($story, ['inspected', 'not_recommended'], true)) {
+            return;
+        }
+
+        Date::setTestNow($visit->addDays(2)->setTime(9, 0));
+        $this->sendForDecision->handle($application);
+
+        if ($story === 'awaiting_decision') {
+            return;
+        }
+
+        Date::setTestNow($visit->addDays(5)->setTime(9, 30));
+        $this->decideApplication->handle(
+            $application,
+            $this->staff['approver'],
+            $story === 'approved',
+            $story === 'approved' ? null : 'المقر غير مطابق للعنوان المسجل في الطلب.',
+        );
     }
 
     /**
@@ -345,6 +429,9 @@ class DemoSeeder extends Seeder
             'missing', 'review', 'rejected_lease', 'rejected_ids' => $this->random->getInt(5, 25),
             'uploaded_again', 'walk_in' => $this->random->getInt(10, 35),
             'complete' => $this->random->getInt(30, 120),
+            'scheduled', 'overdue', 'inspected', 'not_recommended' => $this->random->getInt(20, 30),
+            'awaiting_decision', 'rejected' => $this->random->getInt(40, 50),
+            'approved' => $this->random->getInt(60, 70),
             'receipt' => 150,
             'paper' => $this->random->getInt(180, 240),
             'expired' => 400,

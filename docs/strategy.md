@@ -32,7 +32,7 @@ What goes wrong:
 
 ## 3. The target workflow
 
-Every application moves through fixed statuses, and the API allows only these moves. The first four are built (Phase 1) and follow the documents by themselves; the rest come with Phase 2:
+Every application moves through fixed statuses, and the API allows only these moves. The first four (Phase 1) follow the documents by themselves; from complete, the staff move the application (Phase 2):
 
 | Status              | العربية             | Reached when                                                                          |
 |---------------------|---------------------|---------------------------------------------------------------------------------------|
@@ -43,7 +43,7 @@ Every application moves through fixed statuses, and the API allows only these mo
 | Awaiting inspection | بانتظار الكشف       | an inspection is scheduled with an inspector                                         |
 | Inspected           | تم الكشف            | the inspector files the report with its photos                                       |
 | Awaiting decision   | بانتظار قرار المدير | the officer sends the file to the approver                                           |
-| Approved / Rejected | مقبول / مرفوض       | the approver decides, with notes                                                     |
+| Approved / Rejected | مقبول / مرفوض       | the approver decides; a rejection carries the reason, which the applicant reads      |
 
 "Under review" was first called "New". It is the same status, renamed because an application comes back to it whenever the applicant uploads a document the officer rejected, so it isn't always new.
 
@@ -52,20 +52,21 @@ Rules the system enforces instead of people's memory:
 - Each applicant type (company, office) has a fixed checklist of required documents, taken from the department's own checklists: 10 for a company, 6 for an office (see the README). The API works out what is missing ("missing: national ID, lease contract") at any time. A document is often several files (both sides of a card, every page of a contract), so each one takes up to 10.
 - Documents that expire (the license, the delivery services contract, a company's temporary post receipt) carry their expiry date from the officer's review; when it passes, the application goes back to incomplete and the applicant is told.
 - A file can't be scheduled for inspection while a required document is missing, unverified or expired.
-- A file can't reach the approver without the inspection report.
+- A file can't reach the approver without the inspection report, nor be sent or approved once a required document stopped being verified.
+- A file that waits too long at a stage is flagged late, and one with a rejected or expired document or a visit not recommended is flagged with a problem, so the CEO's numbers show them (see the README, Statistics).
 - Every change records who made it, when, and from which IP (the activity log, already in place).
 - Staff search by name, governorate, status, type and date.
 
 ## 4. Who uses it
 
-Staff sign in through the `admin` guard. Their roles are data, created from the roles API with the permissions they need; only the Super Admin role is seeded.
+Staff sign in through the `admin` guard. Their roles are data, changed from the roles API; the four below are seeded, and only the Super Admin is locked.
 
 | Role                 | Does                                                                                         |
 |----------------------|----------------------------------------------------------------------------------------------|
 | Super Admin          | Manages the staff accounts and the roles                                                     |
 | Registration officer | Reviews documents, marks what is missing, schedules inspections, sends files to the approver |
 | Field inspector      | Sees the inspections assigned to them and files the report from the phone, with photos       |
-| Approver (the CEO)   | Reads the one-page summary and approves or rejects                                           |
+| Approver (the CEO)   | Follows the statistics, reads the file and the inspection, and approves or rejects           |
 
 Applicants sign up through the `user` guard: they put a company or an office forward, upload its documents, see what is missing, replace a rejected document and follow the status.
 
@@ -93,10 +94,10 @@ How it is built: the way the wedding backend plugs in an outside service (its `O
 | `application_documents`            | One per type: status (pending, verified, rejected, expired), expiry date, rejection reason and note, reviewed by and at                        | Done    |
 | `application_document_files`       | The files of a document, on the private disk                                                                                                   | Done    |
 | `notifications`                    | The applicants' in-app notifications                                                                                                           | Done    |
+| `inspections`                      | One per application: inspector, scheduled by and at, the recommendation, notes, reported at                                                    | Done    |
+| `inspection_photos`                | The photos taken on site, up to 25 per inspection, like a document's files                                                                    | Done    |
+| Stage columns on `applications`    | When the status last changed (for the late flags), the decision's note, decided by and at                                                     | Done    |
 | Extracted data and AI flags        | On `application_documents`                                                                                                                     | Phase 3 |
-| `inspections`                      | Application, inspector, scheduled and visited at, checklist answers, notes, recommendation                                                     | Phase 2 |
-| `inspection_photos`                | The photos taken on site: many per inspection, like a document's files                                                                         | Phase 2 |
-| Decision columns on `applications` | Decision, notes, decided by and at                                                                                                             | Phase 2 |
 
 ## 7. Roadmap
 
@@ -106,7 +107,7 @@ Every phase ends with a working screen shown to the CEO, and each step is a task
 |-------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------|
 | 0. Foundation (done)          | Project setup, staff and applicant sign-in, roles and permissions, activity log, Arabic messages, API docs                                                                                                  | —                                           |
 | 1. Applications and checklist (done) | Document types, applications, uploads, the missing-documents check, statuses and their rules, expiry, the applicants' notifications, search and lists for the staff, demo data, Docker | Incomplete files and time lost searching    |
-| 2. Inspection and decision    | Scheduling (the applicant proposes a time, the officer confirms it and assigns an inspector), the inspector's form with photos from the phone, the approver's one-page summary as a PDF, approve or reject | The two paper files sent to the CEO         |
+| 2. Inspection and decision (done) | The staff schedule the visit and assign an inspector, the inspector uploads the photos and recommends or not, the officer sends the file to the approver, who approves or rejects; the CEO's statistics (by status, late, with a problem, missing documents) | The two paper files sent to the CEO         |
 | 3. AI assist                  | Document check and data extraction on upload, flags on the review screen                                                                                                                                    | Wrong or expired documents slipping through |
 | 4. Old data                   | Import from the registration website; scan and classify the paper archive                                                                                                                                   | Two years of paper that can't be searched   |
 
@@ -114,11 +115,15 @@ Phases 3 and 4 swap if the CEO puts the archive first (see the questions below).
 
 ## 8. Questions for the CEO
 
-Answered before Phase 1: new applications come first (the archive follows); applicants apply online or the staff record them in person or from a paper file; the documents and their expiry are the department's checklists (section 3). Still open, for Phase 2:
+Answered before Phase 1: new applications come first (the archive follows); applicants apply online or the staff record them in person or from a paper file; the documents and their expiry are the department's checklists (section 3).
 
-1. What do you want to see when a file reaches you?
-2. What the inspector checks on site (the inspection checklist), and how many photos a visit needs.
-3. Who schedules the visit: the applicant proposes a time and the officer confirms, or the officer sets it?
+Answered before Phase 2:
+
+1. What do you want to see when a file reaches you? Statistics for now: the complete companies and offices, those missing a document, the late ones and those with a problem. More may come later, such as a one-page summary of a file.
+2. What the inspector checks on site, and how many photos? No checklist: the inspector uploads photos, up to 25, says whether they recommend approving, and may add a note.
+3. Who schedules the visit? Al-Wasl's staff set the day and the inspector; the applicant is told.
+
+Late means waiting at one stage for more than 7 days (a setting), or an inspection day passed without a report. A problem is a rejected or expired document, or a visit the inspector didn't recommend. The decision belongs to an Approver role.
 
 ## 9. The existing registration website
 

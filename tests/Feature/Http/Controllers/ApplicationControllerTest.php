@@ -29,13 +29,13 @@ it('lists the applications newest first, with counts per status that follow the 
     $this->actingAs($admin, 'admin')->getJson('/api/admin/applications')
         ->assertOk()
         ->assertJsonPath('data.*.id', [$office->id, $complete->id, $incomplete->id, $draft->id])
-        ->assertJsonPath('counts', [1 => 1, 2 => 0, 3 => 1, 4 => 2])
+        ->assertJsonPath('counts', [1 => 1, 2 => 0, 3 => 1, 4 => 2, 5 => 0, 6 => 0, 7 => 0, 8 => 0, 9 => 0])
         ->assertJsonPath('meta.total', 4);
 
     $this->actingAs($admin, 'admin')->getJson('/api/admin/applications?status=4&type=1')
         ->assertOk()
         ->assertJsonPath('data.*.id', [$complete->id])
-        ->assertJsonPath('counts', [1 => 1, 2 => 0, 3 => 1, 4 => 1]);
+        ->assertJsonPath('counts', [1 => 1, 2 => 0, 3 => 1, 4 => 1, 5 => 0, 6 => 0, 7 => 0, 8 => 0, 9 => 0]);
 });
 
 it('filters by source, governorate, submission date and the documents waiting for review', function () {
@@ -57,6 +57,10 @@ it('filters by source, governorate, submission date and the documents waiting fo
         ->and($ids('needs_review=1'))->toBe([$waiting->id])
         ->and($ids('from=2027-03-05'))->toBe([$waiting->id, $walkIn->id])
         ->and($ids('to=2027-03-05'))->toBe([$old->id]);
+
+    // A rejected application is closed, so its pending document no longer waits for anyone.
+    ApplicationDocument::factory()->for(Application::factory()->submitted(ApplicationStatus::Rejected))->create();
+    expect($ids('needs_review=1'))->toBe([$waiting->id]);
 });
 
 it('finds an application by its name or owner in any spelling, or its phone as people type it', function (string $search) {

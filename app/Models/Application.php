@@ -7,6 +7,8 @@ use App\Enums\ApplicantType;
 use App\Enums\ApplicationSource;
 use App\Enums\ApplicationStatus;
 use App\Enums\DocumentStatus;
+use App\Enums\LateReason;
+use App\Enums\Problem;
 use App\Models\Concerns\Auditable;
 use App\Support\ArabicText;
 use Database\Factories\ApplicationFactory;
@@ -18,13 +20,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection;
 
 /**
  * A company or an office applying to join the delivery network, with the documents it must bring. The applicant follows
  * it online from their account; one the staff recorded in person or from a paper file may have no account.
  */
-#[Fillable(['user_id', 'type', 'source', 'status', 'name', 'owner_name', 'phone', 'governorate_id', 'address', 'landmark', 'latitude', 'longitude', 'notes', 'created_by_admin_id', 'submitted_at'])]
+#[Fillable(['user_id', 'type', 'source', 'status', 'name', 'owner_name', 'phone', 'governorate_id', 'address', 'landmark', 'latitude', 'longitude', 'notes', 'created_by_admin_id', 'submitted_at', 'decided_by_admin_id', 'decided_at', 'decision_note'])]
 class Application extends Model
 {
     /** @use HasFactory<ApplicationFactory> */
@@ -50,8 +53,24 @@ class Application extends Model
             'status' => ApplicationStatus::class,
             'latitude' => 'float',
             'longitude' => 'float',
+            'status_changed_at' => 'datetime',
             'submitted_at' => 'datetime',
+            'decided_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Setting a different status also records when, so the stats can tell how long an application has waited in it
+     * (without model events, so seeding keeps it too).
+     */
+    protected function status(): Attribute
+    {
+        return Attribute::set(function (ApplicationStatus|int $value, array $attributes) {
+            $status = $value instanceof ApplicationStatus ? $value : ApplicationStatus::from($value);
+            $changed = ! isset($attributes['status']) || (int) $attributes['status'] !== $status->value;
+
+            return ['status' => $status->value] + ($changed ? ['status_changed_at' => $this->freshTimestampString()] : []);
+        });
     }
 
     /**
@@ -108,6 +127,44 @@ class Application extends Model
     }
 
     /**
+     * @return HasOne<Inspection, $this>
+     */
+    public function inspection(): HasOne
+    {
+        return $this->hasOne(Inspection::class);
+    }
+
+    /**
+     * The approver who approved or rejected it.
+     *
+     * @return BelongsTo<Admin, $this>
+     */
+    public function decidedBy(): BelongsTo
+    {
+        return $this->belongsTo(Admin::class, 'decided_by_admin_id');
+    }
+
+    /**
+     * Why the application is late, if it is. Needs its documents and inspection loaded.
+     *
+     * @return list<LateReason>
+     */
+    public function lateReasons(): array
+    {
+        return array_values(array_filter(LateReason::cases(), fn (LateReason $reason) => $reason->appliesTo($this)));
+    }
+
+    /**
+     * What is wrong with the application, if anything. Needs its documents and inspection loaded.
+     *
+     * @return list<Problem>
+     */
+    public function problems(): array
+    {
+        return array_values(array_filter(Problem::cases(), fn (Problem $problem) => $problem->appliesTo($this)));
+    }
+
+    /**
      * Build the checklists of many applications from one read of the catalogue.
      *
      * @param  Collection<int, DocumentType>  $documentTypes  every document type, in display order
@@ -128,12 +185,12 @@ class Application extends Model
     }
 
     /**
-     * Limit the query to the submitted applications with a document waiting for the staff.
+     * Limit the query to the submitted, open applications with a document waiting for the staff.
      */
     #[Scope]
     protected function needsReview(Builder $query): void
     {
-        $query->where('status', '!=', ApplicationStatus::Draft)
+        $query->whereNotIn('status', [ApplicationStatus::Draft, ApplicationStatus::Rejected])
             ->whereHas('documents', fn (Builder $documents) => $documents->where('status', DocumentStatus::Pending));
     }
 
@@ -161,7 +218,44 @@ class Application extends Model
     }
 
     /**
-     * Apply the list filters: type, source, governorate, review queue, submission dates and search.
+     * Limit the query to the late applications, for one reason or any.
+     */
+    #[Scope]
+    protected function late(Builder $query, ?LateReason $reason = null): void
+    {
+        $reasons = $reason ? [$reason] : LateReason::cases();
+
+        $query->where(fn (Builder $match) => array_map(fn (LateReason $reason) => $match->orWhere(fn (Builder $late) => $reason->scope($late)), $reasons));
+    }
+
+    /**
+     * Limit the query to the applications with a problem, one in particular or any.
+     */
+    #[Scope]
+    protected function withProblem(Builder $query, ?Problem $problem = null): void
+    {
+        $problems = $problem ? [$problem] : Problem::cases();
+
+        $query->where(fn (Builder $match) => array_map(fn (Problem $problem) => $match->orWhere(fn (Builder $wrong) => $problem->scope($wrong)), $problems));
+    }
+
+    /**
+     * Limit the query to the submitted, open applications asked for this document that don't hold a current one:
+     * not uploaded, rejected or expired.
+     */
+    #[Scope]
+    protected function missingDocument(Builder $query, DocumentType $documentType): void
+    {
+        $query->whereNotIn('status', [ApplicationStatus::Draft, ApplicationStatus::Rejected])
+            ->when($documentType->applies_to, fn (Builder $query, ApplicantType $type) => $query->where('type', $type))
+            ->whereDoesntHave('documents', fn (Builder $documents) => $documents
+                ->where('document_type_id', $documentType->id)
+                ->whereIn('status', [DocumentStatus::Pending, DocumentStatus::Verified]));
+    }
+
+    /**
+     * Apply the list filters: type, source, governorate, review queue, late, problem, missing document, submission dates
+     * and search.
      *
      * @param  array<string, mixed>  $filters
      */
@@ -173,6 +267,9 @@ class Application extends Model
             ->when($filters['source'] ?? null, fn (Builder $query, $source) => $query->where('source', $source))
             ->when($filters['governorate_id'] ?? null, fn (Builder $query, $governorateId) => $query->where('governorate_id', $governorateId))
             ->when($filters['needs_review'] ?? false, fn (Builder $query) => $query->needsReview())
+            ->when($filters['late'] ?? null, fn (Builder $query, string $late) => $query->late(LateReason::tryFrom($late)))
+            ->when($filters['problem'] ?? null, fn (Builder $query, string $problem) => $query->withProblem(Problem::tryFrom($problem)))
+            ->when($filters['missing_document_type_id'] ?? null, fn (Builder $query, $id) => $query->missingDocument(DocumentType::findOrFail($id)))
             ->when($filters['from'] ?? null, fn (Builder $query, $from) => $query->whereDate('submitted_at', '>=', $from))
             ->when($filters['to'] ?? null, fn (Builder $query, $to) => $query->whereDate('submitted_at', '<=', $to))
             ->search($filters['search'] ?? null);

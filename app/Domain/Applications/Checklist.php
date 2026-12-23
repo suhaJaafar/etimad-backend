@@ -68,4 +68,12 @@ final readonly class Checklist
 
         return ApplicationStatus::Complete;
     }
+
+    /**
+     * Whether every required document is verified and current, which the inspection and the decision rely on.
+     */
+    public function isComplete(): bool
+    {
+        return $this->status() === ApplicationStatus::Complete;
+    }
 }

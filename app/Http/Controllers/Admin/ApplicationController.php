@@ -68,10 +68,14 @@ class ApplicationController extends Controller
     }
 
     /**
-     * The application as the staff see it: its account, who recorded it, and the checklist with every file and review.
+     * The application as the staff see it: its account, who recorded it, the checklist with every file and review, the
+     * inspection with its photos, and the decision.
      */
     public static function details(Application $application): ApplicationResource
     {
-        return new ApplicationResource($application->load(['governorate', 'user', 'createdBy', 'documents.files', 'documents.reviewedBy']));
+        return new ApplicationResource($application->load([
+            'governorate', 'user', 'createdBy', 'documents.files', 'documents.reviewedBy',
+            'inspection.photos', 'inspection.inspector', 'inspection.scheduledBy', 'decidedBy',
+        ]));
     }
 }

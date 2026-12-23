@@ -23,7 +23,7 @@ class ListApplications
 
         $applications = $applications
             ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
-            ->with(['governorate', 'user', 'documents'])
+            ->with(['governorate', 'user', 'documents', 'inspection'])
             ->orderBy($filters['sort'] ?? 'id', $filters['direction'] ?? 'desc')
             ->orderBy('id')
             ->paginate($filters['per_page'] ?? 15);

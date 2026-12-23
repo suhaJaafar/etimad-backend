@@ -3,6 +3,7 @@
 namespace App\Domain\Documents\Actions;
 
 use App\Domain\Applications\Actions\RefreshApplicationStatus;
+use App\Enums\ApplicationStatus;
 use App\Enums\DocumentStatus;
 use App\Models\ApplicationDocument;
 use App\Notifications\DocumentExpired;
@@ -14,7 +15,8 @@ class ExpireDocuments
 
     /**
      * Mark the verified documents whose expiry date has passed as expired, tell their applicants to upload valid ones,
-     * and work out their applications' status again. A document is valid through its expiry date. Returns how many expired.
+     * and work out their applications' status again. A document is valid through its expiry date; those of a rejected
+     * application are left alone. Returns how many expired.
      */
     public function handle(): int
     {
@@ -22,6 +24,7 @@ class ExpireDocuments
             ->where('status', DocumentStatus::Verified)
             ->whereDate('expires_on', '<', today())
             ->whereHas('documentType', fn ($query) => $query->where('has_expiry', true))
+            ->whereHas('application', fn ($query) => $query->where('status', '!=', ApplicationStatus::Rejected))
             ->with(['application.user', 'documentType'])
             ->get();
 

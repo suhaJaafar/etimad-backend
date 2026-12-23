@@ -22,11 +22,13 @@ php artisan db:seed             # reference data everywhere, plus the demo data 
 php artisan admin:create-owner "Your Name" you@example.com --password=secret123
 ```
 
-The reference data is the permission catalog, the `Super Admin` and `Registration Officer` roles, Iraq's 19 governorates and the catalogue of documents (see Documents). `admin:create-owner` creates the first staff account with the Super Admin role, the only account that can then add the rest of the staff from the API. Running it again for the same email only gives that account the role back and reactivates it.
+The reference data is the permission catalog, the `Super Admin`, `Registration Officer`, `Field Inspector` and `Approver` roles, Iraq's 19 governorates and the catalogue of documents (see Documents). `admin:create-owner` creates the first staff account with the Super Admin role, the only account that can then add the rest of the staff from the API. Running it again for the same email only gives that account the role back and reactivates it.
 
-Documents are uploaded up to 10 MB a file and 5 files at a time, so PHP must allow it: `upload_max_filesize = 10M` and `post_max_size = 60M` in `php.ini` (`php --ini` shows which file). The Docker image already does.
+Documents and inspection photos are uploaded up to 10 MB a file and 5 files at a time, so PHP must allow it: `upload_max_filesize = 10M` and `post_max_size = 60M` in `php.ini` (`php --ini` shows which file). The Docker image already does.
 
 `FRONTEND_URL` is where password reset links point (`/reset-password` for applicants, `/admin/reset-password` for staff).
+
+`config/etimad.php` holds the workflow's settings: `ETIMAD_TIMEZONE` (`Asia/Baghdad`; an inspection time sent without an offset is read in it, and the notifications show times in it), `ETIMAD_LATE_AFTER_DAYS` (7; see Statistics) and `ETIMAD_INSPECTION_MAX_PHOTOS` (25).
 
 ## Endpoints
 
@@ -53,7 +55,7 @@ Passwords need at least 8 characters with letters and numbers. Sign-in and sign-
 
 ## Applications
 
-A company or an office applies to join, uploads its documents (المستمسكات), and the staff verify or reject each one. The status follows the documents, so a file can never be marked complete while something is missing:
+A company or an office applies to join, uploads its documents (المستمسكات), and the staff verify or reject each one. Up to complete, the status follows the documents, so a file can never be marked complete while something is missing; from there the staff move it through the site inspection to the decision:
 
 | `status` | | When |
 |---|---|---|
@@ -61,6 +63,11 @@ A company or an office applies to join, uploads its documents (المستمسك�
 | 2 UnderReview | قيد المراجعة | nothing required is missing, and a document waits for the staff |
 | 3 Incomplete | ناقص | a required document is not uploaded, rejected or expired |
 | 4 Complete | مكتمل | every required document is verified |
+| 5 AwaitingInspection | بانتظار الكشف | the staff scheduled the site inspection |
+| 6 Inspected | تم الكشف | the inspector filed the report |
+| 7 AwaitingDecision | بانتظار القرار | the officer sent it to the approver |
+| 8 Approved | مقبول | the approver approved it; it keeps renewing its documents |
+| 9 Rejected | مرفوض | the approver rejected it, with the reason; it is closed and its documents can't change |
 
 `type` is 1 for a company and 2 for an office; `source` is 1 when the applicant applied online, 2 when the staff recorded it in person and 3 from an old paper file. A document's `status` is 1 Pending, 2 Verified, 3 Rejected or 4 Expired, and a rejection's `reason` is 1 unclear, 2 expired, 3 not the requested document, 4 a page or side missing, 5 name mismatch, or 6 other (with a `note`).
 
@@ -73,17 +80,43 @@ Applicants, under `/api/user` (an account follows one application, so it has no 
 - `DELETE /my/application` — a draft only; `POST /my/application/submit` — it may go with documents missing and then shows as incomplete
 - `POST /my/application/documents` (multipart: `document_type_id`, `files[]` 1–5 files of PDF, JPG, PNG, WebP or HEIC, ≤ 10 MB each, at most 10 per document). A pending document gets the files after the ones it has (the back of a card after its front); a rejected or expired one is replaced; a verified one is locked
 - `DELETE /my/application/documents/{documentId}/files/{fileId}` — while the document is pending
-- `GET /my/notifications` (`meta.unread_count`), `GET unread-count`, `POST {id}/read`, `POST read-all` — a document was rejected (with the reason), expired, or became required, or the application is complete
+- `GET /my/notifications` (`meta.unread_count`), `GET unread-count`, `POST {id}/read`, `POST read-all` — a document was rejected (with the reason), expired, or became required; the application is complete; the inspection was scheduled or moved; the application was approved or rejected (with the reason)
+- `GET /my/application` also shows `inspection` (`scheduled_at`, `is_reported`) and `decision` (`approved`, `note`, `decided_at`). The inspector, the photos, the inspector's notes and recommendation, and the late and problem flags stay with the staff
 
 Staff, under `/api/admin` (permissions `applications.*`, `document_types.*`):
 
-- `GET /applications` — paginated; `?status=`, `?type=`, `?source=`, `?governorate_id=`, `?needs_review=1` (a document waits for the staff), `?from=` / `?to=` (submission date), `?search=` (name or owner in any spelling, phone as typed, or number), `?sort=id|submitted_at|created_at|name`, `?direction=`, `?per_page=`. `counts` gives the number in each status under the other filters
+- `GET /applications` — paginated; `?status=`, `?type=`, `?source=`, `?governorate_id=`, `?needs_review=1` (a document waits for the staff), `?late=any|<reason>`, `?problem=any|<problem>`, `?missing_document_type_id=` (see Statistics), `?from=` / `?to=` (submission date), `?search=` (name or owner in any spelling, phone as typed, or number), `?sort=id|submitted_at|created_at|name`, `?direction=`, `?per_page=`. `counts` gives the number in each status under the other filters
 - `POST /applications` — an application recorded in person (`source` 2) or from a paper file (`source` 3), optionally for an applicant account (`user_id`); `GET|PUT|DELETE /applications/{id}` (`PUT` can link an account later)
 - `POST /applications/{id}/documents`, `DELETE /applications/{id}/documents/{documentId}/files/{fileId}` — as the applicant does (`applications.edit`)
 - `POST /applications/{id}/documents/{documentId}/verify` (`expires_on` when the document expires; it is valid through that day) and `.../reject` (`reason`, `note`) — `applications.review`, once the application is submitted
 - `GET governorates`; `document-types` CRUD (`GET|POST /document-types`, `GET|PUT|DELETE /document-types/{id}`; `name`, `description`, `applies_to` 1|2|null for both, `is_required`, `has_expiry`, `sort_order`, `is_active`). The submitted applications follow every change, and their applicants are told about a newly required document; a document with uploads can only be deactivated
 
-`php artisan documents:expire` runs daily and expires the verified documents past their date. The `Registration Officer` role can take in and review applications but not delete them or manage the staff.
+`php artisan documents:expire` runs daily and expires the verified documents past their date (except those of a rejected application). Every application the staff see carries `late` and `problems` (see Statistics), `inspection` with its photos, and `decision` with who decided.
+
+## Inspection and decision
+
+A complete application goes on to the site inspection (الكشف الموقعي): the staff set the day and the inspector, the inspector visits, uploads the photos and says whether they recommend approving, the officer sends the file to the approver, and the approver decides. Staff, under `/api/admin`:
+
+- `POST /applications/{id}/inspection` — `inspector_id` (an active staff member with `inspections.report`), `scheduled_at` (in the future; read in `ETIMAD_TIMEZONE` unless it has an offset). The application must be complete; the applicant is told the day and time (`inspections.schedule`)
+- `PUT /applications/{id}/inspection` — a new `scheduled_at`, another `inspector_id`, or both, until the report is filed; the applicant is told when the time changes (`inspections.schedule`)
+- `POST /applications/{id}/inspection/photos` (multipart `photos[]`, 1–5 JPG, PNG, WebP or HEIC, ≤ 10 MB each, up to 25 a visit) and `DELETE .../photos/{photoId}` — the assigned inspector (or the Super Admin), until the report is filed (`inspections.report`)
+- `POST /applications/{id}/inspection/report` — `recommended` (true/false), optional `notes`; needs at least one photo, then nothing about the visit changes (`inspections.report`)
+- `GET /inspections` — the visits in date order; `?mine=1` (the asking inspector's), `?inspector_id=`, `?reported=0|1`, `?from=` / `?to=` (days in `ETIMAD_TIMEZONE`), `?per_page=`. Each has the application's address and location, and `photos_count` (`inspections.view`)
+- `POST /applications/{id}/send-for-decision` — an inspected application, whose required documents are all still verified (`applications.review`)
+- `POST /applications/{id}/decision` — `decision` `approved` or `rejected`, `note` (required to reject; the applicant reads it). Approving needs every required document still verified (`applications.decide`)
+
+The roles seeded: `Registration Officer` takes in and reviews applications, schedules the inspections and sends files for the decision; `Field Inspector` sees the inspections and files the reports; `Approver` decides. None can delete applications or manage the staff; the Super Admin changes them like any other role.
+
+## Statistics
+
+`GET /api/admin/dashboard` (`dashboard.view`; `?type=`, `?governorate_id=`) gives the management's numbers. Each number opens in `GET /applications` with the matching filter:
+
+- `total`, `by_status` (every status, zeros included), `by_type`
+- `late` — the applications waiting longer than `late_after_days` (`ETIMAD_LATE_AFTER_DAYS`), by reason: `incomplete_too_long` (incomplete that long), `review_too_long` (a document waiting for the staff that long), `complete_not_scheduled` (complete without an inspection that long), `inspection_overdue` (the inspection day passed without a report), `decision_too_long` (waiting for the approver that long). Filter with `?late=<reason>` or `?late=any`
+- `problems` — the open applications with `rejected_document`, `expired_document` or `inspection_not_recommended`. Filter with `?problem=<problem>` or `?problem=any`
+- `missing_documents` — per required document, how many open applications don't hold a current one (not uploaded, rejected or expired). Filter with `?missing_document_type_id=`
+
+Drafts and rejected applications are never late, missing a document, or with a problem.
 
 ## Documents
 
@@ -104,7 +137,7 @@ A company that doesn't have its license yet uploads the temporary post receipt i
 
 ## Demo data
 
-Outside production, `php artisan db:seed` also adds a demo dataset (`DemoSeeder`), so the frontend can build its pages: twenty companies and offices across Iraq at every stage, from drafts to complete, with rejected, expired and uploaded-again documents, a company whose temporary receipt expired and was replaced by its license, and applications recorded in person and from paper files. It runs through the same actions as the API with the clock wound back, so the statuses, reviews and the applicants' notifications are what production would have written; the scans are generated stand-ins. It adds nothing when applications already exist (`php artisan migrate:fresh --seed` rebuilds it).
+Outside production, `php artisan db:seed` also adds a demo dataset (`DemoSeeder`), so the frontend can build its pages: twenty-seven companies and offices across Iraq at every stage, from drafts to approved and rejected, with rejected, expired and uploaded-again documents, a company whose temporary receipt expired and was replaced by its license, inspections to come, overdue, recommended and not, files waiting for the approver, late applications, and applications recorded in person and from paper files. It runs through the same actions as the API with the clock wound back, so the statuses, reviews and the applicants' notifications are what production would have written; the scans and site photos are generated stand-ins. It adds nothing when applications already exist (`php artisan migrate:fresh --seed` rebuilds it).
 
 Every demo account signs in with `password`:
 
@@ -112,6 +145,8 @@ Every demo account signs in with `password`:
 |---|---|
 | Super Admin | `admin@etimad.example` |
 | Registration Officer | `officer@etimad.example`, `officer2@etimad.example` |
+| Field Inspector | `inspector@etimad.example`, `inspector2@etimad.example` |
+| Approver | `approver@etimad.example` |
 | Applicant: a company with a rejected lease contract (incomplete) | `company@etimad.example` |
 | Applicant: an office whose application is complete | `office@etimad.example` |
 | Applicant without an application yet | `new@etimad.example` |
@@ -135,9 +170,10 @@ The docs are on outside production (`SWAGGER_ENABLED`); title and description co
 
 ## Code layout
 
-- `app/Domain/{Auth,Accounts,Admins,Users,Roles,Permissions,Applications,Documents,DocumentTypes,Governorates,Notifications}/{Actions,Queries}` — one class per use case, with a `handle` method
-- `app/Domain/Applications/Checklist.php` — what an application must hold and the status that follows; every status change goes through `RefreshApplicationStatus`
-- `app/Services/DocumentFileService.php` — the private disk and the signed links
+- `app/Domain/{Auth,Accounts,Admins,Users,Roles,Permissions,Applications,Documents,DocumentTypes,Governorates,Inspections,Dashboard,Notifications}/{Actions,Queries}` — one class per use case, with a `handle` method
+- `app/Domain/Applications/Checklist.php` — what an application must hold and the status that follows; every document-driven status change goes through `RefreshApplicationStatus`
+- `app/Enums/LateReason.php`, `app/Enums/Problem.php` — each rule of the statistics as a query and as a check on one application, side by side
+- `app/Services/DocumentFileService.php` — the private disk and the signed links, for the documents and the inspection photos
 - `app/Http/Controllers/{Admin,User}` — thin controllers; permission middleware is declared in their constructors
 - `routes/admin.php`, `routes/user.php` — mounted under `/api/admin` and `/api/user` in `bootstrap/app.php`
 - `app/Enums/Guard.php` — the two guards and what belongs to each

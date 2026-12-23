@@ -4,8 +4,11 @@ use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Admin\ApplicationController;
 use App\Http\Controllers\Admin\ApplicationDocumentController;
 use App\Http\Controllers\Admin\AuthController;
+use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\DecisionController;
 use App\Http\Controllers\Admin\DocumentTypeController;
 use App\Http\Controllers\Admin\GovernorateController;
+use App\Http\Controllers\Admin\InspectionController;
 use App\Http\Controllers\Admin\PermissionsController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\UserController;
@@ -28,6 +31,8 @@ Route::middleware('auth:admin')->group(function () {
     Route::get('me/permissions', [PermissionsController::class, 'mine']);
     Route::get('permissions', [PermissionsController::class, 'index']);
     Route::get('governorates', [GovernorateController::class, 'index']);
+    Route::get('dashboard', [DashboardController::class, 'index']);
+    Route::get('inspections', [InspectionController::class, 'index']);
 
     Route::prefix('roles')->group(function () {
         Route::get('/', [RoleController::class, 'index']);
@@ -79,5 +84,12 @@ Route::middleware('auth:admin')->group(function () {
         Route::delete('{id}/documents/{documentId}/files/{fileId}', [ApplicationDocumentController::class, 'destroyFile']);
         Route::post('{id}/documents/{documentId}/verify', [ApplicationDocumentController::class, 'verify']);
         Route::post('{id}/documents/{documentId}/reject', [ApplicationDocumentController::class, 'reject']);
+        Route::post('{id}/inspection', [InspectionController::class, 'store']);
+        Route::put('{id}/inspection', [InspectionController::class, 'update']);
+        Route::post('{id}/inspection/photos', [InspectionController::class, 'storePhotos']);
+        Route::delete('{id}/inspection/photos/{photoId}', [InspectionController::class, 'destroyPhoto']);
+        Route::post('{id}/inspection/report', [InspectionController::class, 'report']);
+        Route::post('{id}/send-for-decision', [DecisionController::class, 'send']);
+        Route::post('{id}/decision', [DecisionController::class, 'decide']);
     });
 });

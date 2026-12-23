@@ -3,12 +3,15 @@
 use App\Enums\ApplicationSource;
 use App\Enums\ApplicationStatus;
 use App\Enums\DocumentStatus;
+use App\Enums\LateReason;
+use App\Enums\Problem;
 use App\Models\Admin;
 use App\Models\Application;
 use App\Models\ApplicationDocument;
 use App\Models\ApplicationDocumentFile;
 use App\Models\DocumentType;
 use App\Models\Governorate;
+use App\Models\InspectionPhoto;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\DocumentFileService;
@@ -27,10 +30,16 @@ it('seeds the staff in their roles and the applicants, all signing in with the d
 
     $admin = Admin::firstWhere('email', 'admin@etimad.example');
     $officer = Admin::firstWhere('email', 'officer@etimad.example');
+    $inspector = Admin::firstWhere('email', 'inspector@etimad.example');
+    $approver = Admin::firstWhere('email', 'approver@etimad.example');
 
     expect($admin->isOwner())->toBeTrue()
         ->and($officer->can('applications.review'))->toBeTrue()
         ->and($officer->can('applications.delete'))->toBeFalse()
+        ->and($inspector->can('inspections.report'))->toBeTrue()
+        ->and($inspector->can('inspections.schedule'))->toBeFalse()
+        ->and($approver->can('applications.decide'))->toBeTrue()
+        ->and($approver->can('applications.review'))->toBeFalse()
         ->and(Hash::check(DemoSeeder::PASSWORD, User::firstWhere('email', 'company@etimad.example')->password))->toBeTrue()
         ->and(User::firstWhere('email', 'new@etimad.example')->application)->toBeNull();
 });
@@ -49,9 +58,32 @@ it('gives every application the status its documents give it, and stores every f
     $this->seed(DatabaseSeeder::class);
 
     Application::with('documents')->get()->reject(fn (Application $application) => $application->status === ApplicationStatus::Draft)
-        ->each(fn (Application $application) => expect($application->checklist()->status())->toBe($application->status));
+        ->each(fn (Application $application) => $application->status->followsDocuments()
+            ? expect($application->checklist()->status())->toBe($application->status)
+            : expect($application->checklist()->isComplete())->toBeTrue());
 
     ApplicationDocumentFile::all()->each(fn (ApplicationDocumentFile $file) => Storage::disk(DocumentFileService::DISK)->assertExists($file->path));
+    InspectionPhoto::all()->each(fn (InspectionPhoto $photo) => Storage::disk(DocumentFileService::DISK)->assertExists($photo->path));
+});
+
+it('shows each application late or with a problem exactly when the list filters find it', function () {
+    Storage::fake(DocumentFileService::DISK);
+    $this->seed(DatabaseSeeder::class);
+
+    $applications = Application::with(['documents', 'inspection'])->get();
+
+    foreach (LateReason::cases() as $reason) {
+        expect(Application::late($reason)->orderBy('id')->pluck('id')->all())
+            ->toBe($applications->filter(fn (Application $application) => in_array($reason, $application->lateReasons(), true))->pluck('id')->values()->all());
+    }
+
+    foreach (Problem::cases() as $problem) {
+        expect(Application::withProblem($problem)->orderBy('id')->pluck('id')->all())
+            ->toBe($applications->filter(fn (Application $application) => in_array($problem, $application->problems(), true))->pluck('id')->values()->all());
+    }
+
+    expect(Application::late()->count())->toBeGreaterThan(0)
+        ->and(Application::withProblem()->count())->toBeGreaterThan(0);
 });
 
 it('clears the files that applications dropped by a previous migrate:fresh left behind', function () {
@@ -67,7 +99,7 @@ it('leaves the applicants the notifications their applications would have sent',
     Storage::fake(DocumentFileService::DISK);
     $this->seed(DatabaseSeeder::class);
 
-    expect(DatabaseNotification::distinct()->orderBy('type')->pluck('type')->all())->toBe(['application_completed', 'document_expired', 'document_rejected'])
+    expect(DatabaseNotification::distinct()->orderBy('type')->pluck('type')->all())->toBe(['application_approved', 'application_completed', 'application_rejected', 'document_expired', 'document_rejected', 'inspection_scheduled'])
         ->and(User::firstWhere('email', 'company@etimad.example')->notifications()->sole()->data['body'])->toBe('عقد الإيجار was rejected: Another reason. عقد الإيجار غير مختوم من مكتب الدلالية.');
 });
 
@@ -90,7 +122,7 @@ it('seeds only the reference data in production', function () {
         ->and(Admin::count())->toBe(0)
         ->and(User::count())->toBe(0)
         ->and(Permission::count())->toBe(collect(PermissionSeeder::MODULES)->flatten()->count())
-        ->and(Role::orderBy('name')->pluck('name')->all())->toBe(['Registration Officer', 'Super Admin'])
+        ->and(Role::orderBy('name')->pluck('name')->all())->toBe(['Approver', 'Field Inspector', 'Registration Officer', 'Super Admin'])
         ->and(Governorate::count())->toBe(19)
         ->and(DocumentType::orderBy('sort_order')->pluck('name')->all())->toBe(array_column(DocumentTypeSeeder::TYPES, 0));
 });

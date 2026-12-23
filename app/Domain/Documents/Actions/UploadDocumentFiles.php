@@ -20,12 +20,16 @@ class UploadDocumentFiles
     /**
      * Upload files as the application's document of this type. A document waiting for review gets them after the files
      * it has, so the back of a card can follow its front; a rejected or expired one is replaced and waits for review
-     * again. A verified document is locked.
+     * again. A verified document is locked, and so is every document of a rejected application.
      *
      * @param  list<UploadedFile>  $uploads
      */
     public function handle(Application $application, DocumentType $documentType, array $uploads): ApplicationDocument
     {
+        if ($application->status->isClosed()) {
+            throw new ConflictHttpException(__('This application was rejected, so its documents can\'t change.'));
+        }
+
         [$document, $replacedPaths] = DB::transaction(function () use ($application, $documentType, $uploads): array {
             $document = $application->documents()->firstOrNew(['document_type_id' => $documentType->id]);
             $replacedPaths = [];

@@ -21,6 +21,10 @@ class RemoveDocumentFile
      */
     public function handle(Application $application, ApplicationDocument $document, ApplicationDocumentFile $file): void
     {
+        if ($application->status->isClosed()) {
+            throw new ConflictHttpException(__('This application was rejected, so its documents can\'t change.'));
+        }
+
         if ($document->status !== DocumentStatus::Pending) {
             throw new ConflictHttpException(__('Files can only be removed while the document waits for review.'));
         }

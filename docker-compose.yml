@@ -16,6 +16,9 @@ services:
             APP_LOCALE: ${APP_LOCALE:-ar}
             APP_FALLBACK_LOCALE: en
             APP_FAKER_LOCALE: ar_SA
+            ETIMAD_TIMEZONE: ${ETIMAD_TIMEZONE:-Asia/Baghdad} # inspection times are read and shown in it
+            ETIMAD_LATE_AFTER_DAYS: ${ETIMAD_LATE_AFTER_DAYS:-7}
+            ETIMAD_INSPECTION_MAX_PHOTOS: ${ETIMAD_INSPECTION_MAX_PHOTOS:-25}
 
             LOG_CHANNEL: stderr
             LOG_LEVEL: ${LOG_LEVEL:-debug}
