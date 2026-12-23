@@ -80,7 +80,7 @@ Applicants, under `/api/user` (an account follows one application, so it has no 
 - `DELETE /my/application` — a draft only; `POST /my/application/submit` — it may go with documents missing and then shows as incomplete
 - `POST /my/application/documents` (multipart: `document_type_id`, `files[]` 1–5 files of PDF, JPG, PNG, WebP or HEIC, ≤ 10 MB each, at most 10 per document). A pending document gets the files after the ones it has (the back of a card after its front); a rejected or expired one is replaced; a verified one is locked
 - `DELETE /my/application/documents/{documentId}/files/{fileId}` — while the document is pending
-- `GET /my/notifications` (`meta.unread_count`), `GET unread-count`, `POST {id}/read`, `POST read-all` — a document was rejected (with the reason), expired, or became required; the application is complete; the inspection was scheduled or moved; the application was approved or rejected (with the reason)
+- `GET /my/notifications` (`meta.unread_count`), `GET unread-count`, `POST {id}/read`, `POST read-all` — an upload looks wrong (see Automatic document check); a document was rejected (with the reason), expired, or became required; the application is complete; the inspection was scheduled or moved; the application was approved or rejected (with the reason)
 - `GET /my/application` also shows `inspection` (`scheduled_at`, `is_reported`) and `decision` (`approved`, `note`, `decided_at`). The inspector, the photos, the inspector's notes and recommendation, and the late and problem flags stay with the staff
 
 Staff, under `/api/admin` (permissions `applications.*`, `document_types.*`):
@@ -92,6 +92,26 @@ Staff, under `/api/admin` (permissions `applications.*`, `document_types.*`):
 - `GET governorates`; `document-types` CRUD (`GET|POST /document-types`, `GET|PUT|DELETE /document-types/{id}`; `name`, `description`, `applies_to` 1|2|null for both, `is_required`, `has_expiry`, `sort_order`, `is_active`). The submitted applications follow every change, and their applicants are told about a newly required document; a document with uploads can only be deactivated
 
 `php artisan documents:expire` runs daily and expires the verified documents past their date (except those of a rejected application). Every application the staff see carries `late` and `problems` (see Statistics), `inspection` with its photos, and `decision` with who decided.
+
+## Automatic document check
+
+Every upload is checked in the background by a vision model, which suggests and never decides (see [docs/strategy.md](docs/strategy.md), section 5): is it the requested kind of document, can it be read, when does it expire, and what does it say. The document keeps waiting for the staff whatever the result.
+
+- Uploading (or removing a file from) a document queues `App\Jobs\AnalyzeDocumentFiles`; until it runs the document's `analysis.status` is 1 Pending, then 2 Done or 3 Failed (the files couldn't be read, or the model stayed unreachable after 3 tries). A result for files that changed meanwhile is dropped.
+- `analysis.verdict` tells the applicant what to do, with a translated `message`: 1 Ok, 3 not the requested document, 2 not clear enough to read, 4 expired (checked in that order). When it isn't Ok and the document still waits for review, the applicant gets a `document_flagged` notification at once, so they can remove the file and upload a better one before the staff get to it.
+- The staff also see what the model read: `is_readable`, `is_requested_document`, `document_kind`, `suggested_expires_on` (to fill in the verify form), `person_names`, `organization_names`, `fields` (document number, dates...), `confidence`, `note` (in Arabic) and `model`, plus `name_matches`: whether a name on it is the owner's or the company's, however it is spelled (null when no name was read). The applicant never sees these.
+- `POST /api/admin/applications/{id}/documents/{documentId}/analyze` checks a document again (`applications.review`); `php artisan documents:analyze` queues the documents waiting for review that were never checked or whose check failed (`--all`: every one, such as after changing the model).
+
+`DOCUMENT_ANALYZER` chooses the model. `fake` (the default; local work, tests and the demo data) answers from the file names: a file named `blurred` or `unclear` can't be read, `wrong` is another paper, `expired` expired yesterday. `ollama` runs a vision model with [Ollama](https://ollama.com) on our own machine, so the papers (IDs included) never leave it:
+
+```sh
+brew install ollama && ollama serve        # or the Linux installer on the server
+ollama pull qwen2.5vl:7b                   # ~6 GB; reads Arabic and Latin text
+# .env: DOCUMENT_ANALYZER=ollama (OLLAMA_URL, OLLAMA_MODEL, OLLAMA_TIMEOUT if not the defaults)
+php artisan queue:work                     # the checks run on the queue (Docker runs a worker)
+```
+
+On an Apple Silicon Mac a document takes 10–25 seconds; on a server without a GPU expect minutes, which the queue absorbs. PDFs and HEIC photos are turned into images with Imagick (Ghostscript for PDFs, libheif for HEIC; the Docker image has both); a file that can't be turned into an image fails the check rather than the upload. Another provider (Gemini, OpenAI) is one more `DocumentAnalyzer` implementation using the same `AnalysisPrompt`, bound in `AppServiceProvider`.
 
 ## Inspection and decision
 
@@ -137,7 +157,7 @@ A company that doesn't have its license yet uploads the temporary post receipt i
 
 ## Demo data
 
-Outside production, `php artisan db:seed` also adds a demo dataset (`DemoSeeder`), so the frontend can build its pages: twenty-seven companies and offices across Iraq at every stage, from drafts to approved and rejected, with rejected, expired and uploaded-again documents, a company whose temporary receipt expired and was replaced by its license, inspections to come, overdue, recommended and not, files waiting for the approver, late applications, and applications recorded in person and from paper files. It runs through the same actions as the API with the clock wound back, so the statuses, reviews and the applicants' notifications are what production would have written; the scans and site photos are generated stand-ins. It adds nothing when applications already exist (`php artisan migrate:fresh --seed` rebuilds it).
+Outside production, `php artisan db:seed` also adds a demo dataset (`DemoSeeder`), so the frontend can build its pages: twenty-seven companies and offices across Iraq at every stage, from drafts to approved and rejected, with rejected, expired and uploaded-again documents, an office whose blurred lease contract the automatic check flagged, a company whose temporary receipt expired and was replaced by its license, inspections to come, overdue, recommended and not, files waiting for the approver, late applications, and applications recorded in person and from paper files. It runs through the same actions as the API with the clock wound back (every upload checked at once by the fake model, whatever `DOCUMENT_ANALYZER` says), so the statuses, reviews and the applicants' notifications are what production would have written; the scans and site photos are generated stand-ins. It adds nothing when applications already exist (`php artisan migrate:fresh --seed` rebuilds it).
 
 Every demo account signs in with `password`:
 
@@ -160,7 +180,7 @@ SEED=true docker compose up -d --build     # http://localhost:8000, health check
 docker compose exec app php artisan admin:create-owner "Your Name" you@example.com --password=secret123
 ```
 
-On start the container generates `APP_KEY` if it is empty (kept in the storage volume), caches the config outside `local`, runs the migrations, and runs the seeders when `SEED=true`. The `app-storage` volume holds the uploaded documents: back it up with the database. `docker compose down -v` deletes all data.
+On start the container generates `APP_KEY` if it is empty (kept in the storage volume), caches the config outside `local`, runs the migrations, and runs the seeders when `SEED=true`. The `app-storage` volume holds the uploaded documents: back it up with the database. `docker compose down -v` deletes all data. To check documents with Ollama, run it on the host (or a GPU server) and set `DOCUMENT_ANALYZER=ollama`; the container reaches the host's at `http://host.docker.internal:11434` (`OLLAMA_URL`). The image has Imagick, Ghostscript and libheif for the conversion.
 
 ## API docs
 
@@ -174,6 +194,7 @@ The docs are on outside production (`SWAGGER_ENABLED`); title and description co
 - `app/Domain/Applications/Checklist.php` — what an application must hold and the status that follows; every document-driven status change goes through `RefreshApplicationStatus`
 - `app/Enums/LateReason.php`, `app/Enums/Problem.php` — each rule of the statistics as a query and as a check on one application, side by side
 - `app/Services/DocumentFileService.php` — the private disk and the signed links, for the documents and the inspection photos
+- `app/Services/DocumentAnalysis` — the automatic document check: the `DocumentAnalyzer` interface, its fake and Ollama implementations, the prompt every model is asked, and the conversion of the files to images
 - `app/Http/Controllers/{Admin,User}` — thin controllers; permission middleware is declared in their constructors
 - `routes/admin.php`, `routes/user.php` — mounted under `/api/admin` and `/api/user` in `bootstrap/app.php`
 - `app/Enums/Guard.php` — the two guards and what belongs to each

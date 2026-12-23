@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\AnalysisStatus;
+use App\Enums\AnalysisVerdict;
 use App\Enums\ApplicationSource;
 use App\Enums\ApplicationStatus;
 use App\Enums\DocumentStatus;
@@ -20,6 +22,7 @@ use Database\Seeders\DemoSeeder;
 use Database\Seeders\DocumentTypeSeeder;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
@@ -70,7 +73,7 @@ it('shows each application late or with a problem exactly when the list filters 
     Storage::fake(DocumentFileService::DISK);
     $this->seed(DatabaseSeeder::class);
 
-    $applications = Application::with(['documents', 'inspection'])->get();
+    $applications = Application::with(['documents', 'inspection'])->orderBy('id')->get();
 
     foreach (LateReason::cases() as $reason) {
         expect(Application::late($reason)->orderBy('id')->pluck('id')->all())
@@ -86,6 +89,22 @@ it('shows each application late or with a problem exactly when the list filters 
         ->and(Application::withProblem()->count())->toBeGreaterThan(0);
 });
 
+it('checks every upload with the fake model as it happens, without queueing anything', function () {
+    Storage::fake(DocumentFileService::DISK);
+    config(['queue.default' => 'database']);
+    $this->seed(DatabaseSeeder::class);
+
+    $flagged = ApplicationDocument::where('analysis_verdict', AnalysisVerdict::Unreadable)->sole();
+
+    expect(ApplicationDocument::distinct()->pluck('analysis_status')->all())->toBe([AnalysisStatus::Done])
+        ->and($flagged->documentType->name)->toBe('عقد الإيجار')
+        ->and($flagged->analyzed_at->toDateTimeString())->toBe($flagged->files()->sole()->created_at->toDateTimeString())
+        ->and(DatabaseNotification::firstWhere('type', 'document_flagged')->created_at->toDateTimeString())->toBe($flagged->analyzed_at->toDateTimeString())
+        ->and(ApplicationDocument::whereNotNull('reviewed_at')->whereColumn('analyzed_at', '>', 'reviewed_at')->count())->toBe(0)
+        ->and(DB::table('jobs')->count())->toBe(0)
+        ->and(config('queue.default'))->toBe('database');
+});
+
 it('clears the files that applications dropped by a previous migrate:fresh left behind', function () {
     Storage::fake(DocumentFileService::DISK);
     Storage::disk(DocumentFileService::DISK)->put('applications/999/1/orphan.pdf', '%PDF-1.4');
@@ -99,7 +118,7 @@ it('leaves the applicants the notifications their applications would have sent',
     Storage::fake(DocumentFileService::DISK);
     $this->seed(DatabaseSeeder::class);
 
-    expect(DatabaseNotification::distinct()->orderBy('type')->pluck('type')->all())->toBe(['application_approved', 'application_completed', 'application_rejected', 'document_expired', 'document_rejected', 'inspection_scheduled'])
+    expect(DatabaseNotification::distinct()->orderBy('type')->pluck('type')->all())->toBe(['application_approved', 'application_completed', 'application_rejected', 'document_expired', 'document_flagged', 'document_rejected', 'inspection_scheduled'])
         ->and(User::firstWhere('email', 'company@etimad.example')->notifications()->sole()->data['body'])->toBe('عقد الإيجار was rejected: Another reason. عقد الإيجار غير مختوم من مكتب الدلالية.');
 });
 

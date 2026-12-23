@@ -84,6 +84,7 @@ Route::middleware('auth:admin')->group(function () {
         Route::delete('{id}/documents/{documentId}/files/{fileId}', [ApplicationDocumentController::class, 'destroyFile']);
         Route::post('{id}/documents/{documentId}/verify', [ApplicationDocumentController::class, 'verify']);
         Route::post('{id}/documents/{documentId}/reject', [ApplicationDocumentController::class, 'reject']);
+        Route::post('{id}/documents/{documentId}/analyze', [ApplicationDocumentController::class, 'analyze']);
         Route::post('{id}/inspection', [InspectionController::class, 'store']);
         Route::put('{id}/inspection', [InspectionController::class, 'update']);
         Route::post('{id}/inspection/photos', [InspectionController::class, 'storePhotos']);

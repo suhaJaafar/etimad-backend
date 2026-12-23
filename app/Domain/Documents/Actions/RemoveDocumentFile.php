@@ -13,11 +13,11 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class RemoveDocumentFile
 {
-    public function __construct(private DocumentFileService $files, private RefreshApplicationStatus $refreshStatus) {}
+    public function __construct(private DocumentFileService $files, private RefreshApplicationStatus $refreshStatus, private QueueDocumentAnalysis $queueAnalysis) {}
 
     /**
      * Take a file off a document waiting for review, such as a photo uploaded by mistake. A document left without files
-     * is removed, so it shows as not uploaded again.
+     * is removed, so it shows as not uploaded again; the files left are checked again.
      */
     public function handle(Application $application, ApplicationDocument $document, ApplicationDocumentFile $file): void
     {
@@ -34,6 +34,8 @@ class RemoveDocumentFile
 
             if (! $document->files()->exists()) {
                 $document->delete();
+            } else {
+                $this->queueAnalysis->handle($document);
             }
 
             $this->refreshStatus->handle($application);

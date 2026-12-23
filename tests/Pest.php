@@ -2,8 +2,11 @@
 
 use App\Enums\ApplicantType;
 use App\Models\Admin;
+use App\Models\ApplicationDocument;
 use App\Models\Governorate;
 use App\Models\Role;
+use App\Services\DocumentAnalysis\DocumentAnalysis;
+use App\Services\DocumentAnalysis\DocumentAnalyzer;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
@@ -52,4 +55,26 @@ function applicationDetails(array $overrides = []): array
 function scan(string $name = 'page.pdf', int $kilobytes = 300, string $mimeType = 'application/pdf'): UploadedFile
 {
     return UploadedFile::fake()->create($name, $kilobytes, $mimeType);
+}
+
+/**
+ * Have every document checked by a model that gives this answer, throws it, or works it out from the document.
+ *
+ * @param  DocumentAnalysis|Throwable|Closure(ApplicationDocument): DocumentAnalysis  $answer
+ */
+function analyzerAnswering(DocumentAnalysis|Throwable|Closure $answer): void
+{
+    app()->instance(DocumentAnalyzer::class, new class($answer) implements DocumentAnalyzer
+    {
+        public function __construct(private DocumentAnalysis|Throwable|Closure $answer) {}
+
+        public function analyze(ApplicationDocument $document): DocumentAnalysis
+        {
+            return match (true) {
+                $this->answer instanceof Throwable => throw $this->answer,
+                $this->answer instanceof Closure => ($this->answer)($document),
+                default => $this->answer,
+            };
+        }
+    });
 }

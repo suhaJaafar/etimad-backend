@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\AnalysisStatus;
+use App\Enums\AnalysisVerdict;
 use App\Enums\DocumentStatus;
 use App\Enums\RejectionReason;
 use App\Models\Concerns\Auditable;
@@ -13,9 +15,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * One document of an application, such as its lease contract, made of one or more files, with the staff's review.
+ * One document of an application, such as its lease contract, made of one or more files, with the staff's review and
+ * the automatic check of its files (App\Domain\Documents\Actions\AnalyzeDocument).
  */
-#[Fillable(['document_type_id', 'status', 'expires_on', 'rejection_reason', 'rejection_note', 'reviewed_by_admin_id', 'reviewed_at'])]
+#[Fillable(['document_type_id', 'status', 'expires_on', 'rejection_reason', 'rejection_note', 'reviewed_by_admin_id', 'reviewed_at', 'analysis_status', 'analysis_verdict', 'analysis', 'analyzed_at'])]
 class ApplicationDocument extends Model
 {
     /** @use HasFactory<ApplicationDocumentFactory> */
@@ -38,6 +41,10 @@ class ApplicationDocument extends Model
             'expires_on' => 'date',
             'rejection_reason' => RejectionReason::class,
             'reviewed_at' => 'datetime',
+            'analysis_status' => AnalysisStatus::class,
+            'analysis_verdict' => AnalysisVerdict::class,
+            'analysis' => 'array',
+            'analyzed_at' => 'datetime',
         ];
     }
 

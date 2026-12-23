@@ -1,10 +1,17 @@
 # Single image: Nginx + PHP-FPM + queue worker + cron, all managed by supervisord.
 FROM php:8.4-fpm
 
+COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         nginx supervisor cron curl git unzip libicu-dev libpq-dev libzip-dev \
+        # the document check turns PDF pages and HEIC photos into images (App\Services\DocumentAnalysis\DocumentImages)
+        ghostscript libheif1 \
     && docker-php-ext-install bcmath intl opcache pcntl pdo_pgsql zip \
+    && install-php-extensions imagick \
+    # some ImageMagick builds block PDF; reading the uploaded PDFs is all it does with them
+    && { for policy in /etc/ImageMagick-*/policy.xml; do [ ! -f "$policy" ] || sed -i 's/rights="none" pattern="PDF"/rights="read" pattern="PDF"/' "$policy"; done; } \
     && rm -rf /var/lib/apt/lists/* /tmp/pear \
     # nginx logs go to `docker compose logs`
     && rm -f /etc/nginx/sites-enabled/default \

@@ -35,4 +35,16 @@ return [
         ],
     ],
 
+    'document_analyzer' => [
+        // fake (local, tests, demo data) | ollama
+        'driver' => env('DOCUMENT_ANALYZER', 'fake'),
+    ],
+
+    'ollama' => [
+        'url' => env('OLLAMA_URL', 'http://127.0.0.1:11434'),
+        'model' => env('OLLAMA_MODEL', 'qwen2.5vl:7b'),
+        // A vision model on a CPU can take minutes for a few pages.
+        'timeout' => (int) env('OLLAMA_TIMEOUT', 300),
+    ],
+
 ];

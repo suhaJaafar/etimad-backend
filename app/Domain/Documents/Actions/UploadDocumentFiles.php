@@ -15,12 +15,13 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class UploadDocumentFiles
 {
-    public function __construct(private DocumentFileService $files, private RefreshApplicationStatus $refreshStatus) {}
+    public function __construct(private DocumentFileService $files, private RefreshApplicationStatus $refreshStatus, private QueueDocumentAnalysis $queueAnalysis) {}
 
     /**
      * Upload files as the application's document of this type. A document waiting for review gets them after the files
      * it has, so the back of a card can follow its front; a rejected or expired one is replaced and waits for review
-     * again. A verified document is locked, and so is every document of a rejected application.
+     * again. A verified document is locked, and so is every document of a rejected application. Its files are then
+     * checked again in the background.
      *
      * @param  list<UploadedFile>  $uploads
      */
@@ -57,6 +58,7 @@ class UploadDocumentFiles
 
             $this->files->store($document, $uploads);
             $this->refreshStatus->handle($application);
+            $this->queueAnalysis->handle($document);
 
             return [$document, $replacedPaths];
         });

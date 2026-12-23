@@ -119,6 +119,10 @@ erDiagram
         string rejection_note "nullable"
         bigint reviewed_by_admin_id FK "nullable"
         timestamp reviewed_at "nullable"
+        tinyint analysis_status "nullable: 1 Pending, 2 Done, 3 Failed"
+        tinyint analysis_verdict "nullable: 1 Ok, 2 Unreadable, 3 WrongDocument, 4 Expired"
+        json analysis "nullable: what the model read"
+        timestamp analyzed_at "nullable"
     }
     APPLICATION_DOCUMENT_FILES {
         bigint id PK
@@ -161,6 +165,7 @@ erDiagram
 | Every status change stamps `status_changed_at`, which the late flags measure from | `Application::status()` |
 | One inspection per application, by one inspector; the report needs at least one photo and `recommended`, holds up to `ETIMAD_INSPECTION_MAX_PHOTOS` photos, and nothing about the visit changes once it is filed | unique index, `EnsureCanReport`, `UploadInspectionPhotos` |
 | A rejected application is closed: its documents can't change and don't expire | `ApplicationStatus::isClosed()`, `UploadDocumentFiles`, `ExpireDocuments` |
+| The automatic check only advises: it never changes a document's or an application's status. Every upload or file removal starts it again on the queue, and a result for files that changed meanwhile is dropped | `QueueDocumentAnalysis`, `AnalyzeDocument`, `AnalyzeDocumentFiles` |
 | Late and problem are worked out, not stored: each rule is a query for the counts and filters and a check for one application's badges, kept side by side so they agree | `LateReason`, `Problem` |
 | A draft keeps its status until the applicant submits it; an application the staff record is submitted at once | `CreateApplication`, `SubmitApplication` |
 | One document per type per application; its files are its pages and sides, up to 10 | unique index, `ApplicationDocument::MAX_FILES` |
@@ -171,7 +176,7 @@ erDiagram
 | Files live on the private `local` disk under `applications/{application}/{document}/`, inspection photos under `applications/{application}/inspection/`; they are reached only through signed URLs valid for 30 minutes | `DocumentFileService` |
 | Deleting an application deletes its documents, its inspection, their files on the disk, and their rows | `DeleteApplication`, cascades |
 | `search_key` holds the name and owner normalized by `ArabicText` (hamza forms, ta marbuta, the article), so a search finds any spelling | `Application::name()`, `Application::search()` |
-| Status, type, source and reason columns are `unsignedTinyInteger` backed by the int enums in `app/Enums` | `ApplicationStatus`, `ApplicantType`, `ApplicationSource`, `DocumentStatus`, `RejectionReason` |
+| Status, type, source and reason columns are `unsignedTinyInteger` backed by the int enums in `app/Enums` | `ApplicationStatus`, `ApplicantType`, `ApplicationSource`, `DocumentStatus`, `RejectionReason`, `AnalysisStatus`, `AnalysisVerdict` |
 
 ## Inspect the live database
 

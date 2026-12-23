@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Applications\Queries\FindApplication;
+use App\Domain\Documents\Actions\QueueDocumentAnalysis;
 use App\Domain\Documents\Actions\RejectDocument;
 use App\Domain\Documents\Actions\RemoveDocumentFile;
 use App\Domain\Documents\Actions\UploadDocumentFiles;
@@ -26,7 +27,7 @@ class ApplicationDocumentController extends Controller
     public function __construct()
     {
         $this->middleware('permission:applications.edit')->only(['store', 'destroyFile']);
-        $this->middleware('permission:applications.review')->only(['verify', 'reject']);
+        $this->middleware('permission:applications.review')->only(['verify', 'reject', 'analyze']);
     }
 
     public function store(UploadDocumentFilesRequest $request, string $id, FindApplication $findApplication, UploadDocumentFiles $uploadFiles): JsonResponse
@@ -66,5 +67,16 @@ class ApplicationDocumentController extends Controller
         );
 
         return $this->success(ApplicationController::details($application), __('Document rejected.'));
+    }
+
+    /**
+     * Check the document's files again, such as after a check failed or the model changed. The result follows in the background.
+     */
+    public function analyze(string $id, string $documentId, FindApplication $findApplication, FindApplicationDocument $findDocument, QueueDocumentAnalysis $queueAnalysis): JsonResponse
+    {
+        $application = $findApplication->handle($id);
+        $queueAnalysis->handle($findDocument->handle($application, $documentId));
+
+        return $this->success(ApplicationController::details($application), __('The document will be checked again.'), 202);
     }
 }

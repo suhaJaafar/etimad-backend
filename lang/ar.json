@@ -124,5 +124,11 @@
 	"Upload the photos of the visit before filing the report.": "ارفع صور الزيارة قبل رفع التقرير.",
 	"Your application is approved": "تمت الموافقة على طلبك",
 	"Your application is rejected": "تم رفض طلبك",
-	"Your site inspection is scheduled": "تم تحديد موعد الكشف الموقعي"
+	"Your site inspection is scheduled": "تم تحديد موعد الكشف الموقعي",
+	"Check your upload of :document": "راجع ما رفعته في :document",
+	"The document looks right. The staff will review it.": "يبدو المستمسك سليماً، وسيراجعه الموظف.",
+	"The document will be checked again.": "سيُفحص المستمسك مرة أخرى.",
+	"The file is not clear enough to read. Remove it and upload a clearer photo or scan.": "الملف غير واضح بما يكفي للقراءة. احذفه وارفع صورة أو نسخة أوضح.",
+	"This document looks expired. Upload a valid one.": "يبدو أن هذا المستمسك منتهي الصلاحية. ارفع مستمسكاً سارياً.",
+	"This does not look like the requested document. Check it and upload the right one.": "لا يبدو هذا المستمسك المطلوب. تحقّق منه وارفع المستمسك الصحيح."
 }

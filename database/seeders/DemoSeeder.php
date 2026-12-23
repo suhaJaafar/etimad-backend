@@ -7,7 +7,9 @@ use App\Domain\Applications\Actions\DecideApplication;
 use App\Domain\Applications\Actions\SendForDecision;
 use App\Domain\Applications\Actions\StartApplication;
 use App\Domain\Applications\Actions\SubmitApplication;
+use App\Domain\Documents\Actions\AnalyzeDocument;
 use App\Domain\Documents\Actions\ExpireDocuments;
+use App\Domain\Documents\Actions\QueueDocumentAnalysis;
 use App\Domain\Documents\Actions\RejectDocument;
 use App\Domain\Documents\Actions\UploadDocumentFiles;
 use App\Domain\Documents\Actions\VerifyDocument;
@@ -20,10 +22,13 @@ use App\Enums\Guard;
 use App\Enums\RejectionReason;
 use App\Models\Admin;
 use App\Models\Application;
+use App\Models\ApplicationDocument;
 use App\Models\DocumentType;
 use App\Models\Governorate;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\DocumentAnalysis\DocumentAnalyzer;
+use App\Services\DocumentAnalysis\FakeDocumentAnalyzer;
 use App\Services\DocumentFileService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\Demo\PlaceholderFile;
@@ -40,7 +45,7 @@ use Random\Randomizer;
 /**
  * Realistic demo data, so the frontend can build its pages before the APIs are finished: the staff, and companies and
  * offices across Iraq at every stage of their application, from a draft to approved or rejected, through rejected,
- * expired and uploaded-again documents, site inspections on time, overdue and not recommended, and late applications,
+ * expired, uploaded-again and unclear (as the automatic check found) documents, site inspections on time, overdue and not recommended, and late applications,
  * with applications recorded in person and from old paper files. Everything goes through the
  * same Actions as the API with the clock wound back, so the statuses, the review history and the applicants'
  * notifications are what production would have written. The scans and the site photos are generated stand-ins.
@@ -105,7 +110,7 @@ class DemoSeeder extends Seeder
         [ApplicantType::Office, 'مكتب الشعلة للتوصيل', 'رعد ستار الفريجي', 'IQ-BG', 'الشعلة، شارع السوق', 'قرب ساحة الشعلة', 'paper'],
         [ApplicantType::Office, 'مكتب العمارة للتوصيل', 'جاسم محمد الساعدي', 'IQ-MA', 'العمارة، حي الحسين', 'قرب جسر العمارة', 'expired'],
         [ApplicantType::Office, 'مكتب الديوانية السريع', 'فراس عباس الخزاعي', 'IQ-QA', 'الديوانية، حي العسكري', 'قرب ساحة الساعة', 'complete'],
-        [ApplicantType::Office, 'مكتب كركوك للتوصيل', 'دلشاد كمال أحمد', 'IQ-KI', 'كركوك، حي الواسطي', 'قرب قلعة كركوك', 'review'],
+        [ApplicantType::Office, 'مكتب كركوك للتوصيل', 'دلشاد كمال أحمد', 'IQ-KI', 'كركوك، حي الواسطي', 'قرب قلعة كركوك', 'flagged'],
         [ApplicantType::Company, 'شركة المنصور الحديثة للتوصيل', 'باسم حميد الدراجي', 'IQ-BG', 'المنصور، شارع الأميرات', 'قرب جامع الملوكي', 'scheduled'],
         [ApplicantType::Office, 'مكتب الزبير للتوصيل', 'قاسم عبد الحسين البدران', 'IQ-BA', 'الزبير، حي الشهداء', 'قرب سوق الزبير', 'overdue'],
         [ApplicantType::Company, 'شركة سامراء للخدمات اللوجستية', 'خالد إبراهيم السامرائي', 'IQ-SD', 'سامراء، حي القادسية', 'قرب الملوية', 'inspected'],
@@ -176,6 +181,7 @@ class DemoSeeder extends Seeder
         private FileInspectionReport $fileReport,
         private SendForDecision $sendForDecision,
         private DecideApplication $decideApplication,
+        private AnalyzeDocument $analyzeDocument,
     ) {}
 
     /**
@@ -194,6 +200,12 @@ class DemoSeeder extends Seeder
 
             return;
         }
+
+        // Every upload is checked as it happens (see upload()), by the fake model, so seeding never waits on a real one or
+        // fills the queue; the queued checks that follow find their files already checked.
+        $queue = config('queue.default');
+        config(['queue.default' => 'sync']);
+        app()->instance(DocumentAnalyzer::class, new FakeDocumentAnalyzer);
 
         // The roles and the document catalogue it builds on, when it runs on its own (they are kept as they are otherwise).
         $this->callSilent([PermissionSeeder::class, AdminRoleSeeder::class, GovernorateSeeder::class, DocumentTypeSeeder::class]);
@@ -222,6 +234,8 @@ class DemoSeeder extends Seeder
         } finally {
             Date::setTestNow();
             array_map('unlink', $this->temporaryFiles);
+            config(['queue.default' => $queue]);
+            app()->forgetInstance(DocumentAnalyzer::class);
         }
 
         $this->command?->info('Every demo account signs in with the password "'.self::PASSWORD.'".');
@@ -312,6 +326,7 @@ class DemoSeeder extends Seeder
                 $reviewed->addDays(3),
             ),
             'receipt' => $this->tellReceipt($application, $required, $officer, $uploaded, $submitted, $reviewed),
+            'flagged' => $this->tellFlagged($application, $required, $uploaded, $submitted),
             'scheduled', 'overdue', 'inspected', 'not_recommended', 'awaiting_decision', 'approved', 'rejected' => $this->tellInspected(
                 $this->review($this->submit($application, $required, $uploaded, $submitted), $required, $officer, $reviewed),
                 $story,
@@ -319,6 +334,22 @@ class DemoSeeder extends Seeder
                 $reviewed,
             ),
         };
+    }
+
+    /**
+     * An office that photographed its lease contract out of focus: the automatic check told it to upload a clearer one,
+     * and the document still waits for the staff.
+     *
+     * @param  Collection<int, DocumentType>  $required
+     */
+    private function tellFlagged(Application $application, Collection $required, CarbonImmutable $uploaded, CarbonImmutable $submitted): void
+    {
+        $lease = $required->firstWhere('name', 'عقد الإيجار');
+
+        $this->uploadAll($application, $required->except($lease->id), $uploaded);
+        Date::setTestNow($uploaded->addHour());
+        $this->upload($application, $lease, [$this->scan(PlaceholderFile::card(30), 'lease-contract-blurred.png')]);
+        $this->submit($application, new Collection, $uploaded, $submitted);
     }
 
     /**
@@ -390,13 +421,13 @@ class DemoSeeder extends Seeder
 
         $this->uploadAll($application, $required->except($license->id), $uploaded);
         Date::setTestNow($uploaded);
-        $this->uploadFiles->handle($application, $license, [$this->scan(PlaceholderFile::page('Postal delivery licence: temporary post receipt', 1, 1), 'post-receipt.pdf')]);
+        $this->upload($application, $license, [$this->scan(PlaceholderFile::page('Postal delivery licence: temporary post receipt', 1, 1), 'post-receipt.pdf')]);
         $this->submit($application, new Collection, $uploaded, $submitted);
         $this->review($application, $required, $officer, $reviewed, receiptExpiry: $reviewed->addMonths(3));
 
         $this->afterExpiry[] = function () use ($application, $license): void {
             Date::setTestNow($this->now);
-            $this->uploadFiles->handle($application, $license, [$this->scan(PlaceholderFile::page('Postal delivery licence', 1, 1), 'postal-licence.pdf')]);
+            $this->upload($application, $license, [$this->scan(PlaceholderFile::page('Postal delivery licence', 1, 1), 'postal-licence.pdf')]);
         };
     }
 
@@ -426,7 +457,7 @@ class DemoSeeder extends Seeder
     {
         $daysAgo = match ($story) {
             'draft' => $this->random->getInt(1, 6),
-            'missing', 'review', 'rejected_lease', 'rejected_ids' => $this->random->getInt(5, 25),
+            'missing', 'review', 'rejected_lease', 'rejected_ids', 'flagged' => $this->random->getInt(5, 25),
             'uploaded_again', 'walk_in' => $this->random->getInt(10, 35),
             'complete' => $this->random->getInt(30, 120),
             'scheduled', 'overdue', 'inspected', 'not_recommended' => $this->random->getInt(20, 30),
@@ -455,6 +486,19 @@ class DemoSeeder extends Seeder
     }
 
     /**
+     * Upload files as a document and check them at once, at the seeded time, as the queue would just after.
+     *
+     * @param  list<UploadedFile>  $files
+     */
+    private function upload(Application $application, DocumentType $documentType, array $files): ApplicationDocument
+    {
+        $document = $this->uploadFiles->handle($application, $documentType, $files);
+        $this->analyzeDocument->handle($document->fresh(), QueueDocumentAnalysis::fileIds($document));
+
+        return $document;
+    }
+
+    /**
      * Upload the scans of each document, a few minutes apart.
      *
      * @param  Collection<int, DocumentType>  $documentTypes
@@ -463,7 +507,7 @@ class DemoSeeder extends Seeder
     {
         foreach ($documentTypes->values() as $index => $documentType) {
             Date::setTestNow($at->addMinutes(4 * $index));
-            $this->uploadFiles->handle($application, $documentType, $this->scansOf($documentType));
+            $this->upload($application, $documentType, $this->scansOf($documentType));
         }
 
         return $application;

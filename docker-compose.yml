@@ -6,6 +6,8 @@ services:
         restart: unless-stopped
         ports:
             - "${APP_PORT:-8000}:80"
+        extra_hosts:
+            - "host.docker.internal:host-gateway" # reach Ollama on the host, on Linux too
         environment:
             APP_NAME: ${APP_NAME:-Etimad}
             APP_ENV: ${APP_ENV:-local} # local | staging | production
@@ -19,6 +21,10 @@ services:
             ETIMAD_TIMEZONE: ${ETIMAD_TIMEZONE:-Asia/Baghdad} # inspection times are read and shown in it
             ETIMAD_LATE_AFTER_DAYS: ${ETIMAD_LATE_AFTER_DAYS:-7}
             ETIMAD_INSPECTION_MAX_PHOTOS: ${ETIMAD_INSPECTION_MAX_PHOTOS:-25}
+            DOCUMENT_ANALYZER: ${DOCUMENT_ANALYZER:-fake} # fake | ollama: who checks the uploaded documents
+            OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434} # Ollama on the host machine
+            OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5vl:7b}
+            OLLAMA_TIMEOUT: ${OLLAMA_TIMEOUT:-300}
 
             LOG_CHANNEL: stderr
             LOG_LEVEL: ${LOG_LEVEL:-debug}

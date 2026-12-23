@@ -13,6 +13,9 @@ use App\Models\Inspection;
 use App\Models\InspectionPhoto;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\DocumentAnalysis\DocumentAnalyzer;
+use App\Services\DocumentAnalysis\FakeDocumentAnalyzer;
+use App\Services\DocumentAnalysis\OllamaDocumentAnalyzer;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Database\Eloquent\Model;
@@ -31,7 +34,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Who checks the uploaded documents: the Ollama model when DOCUMENT_ANALYZER=ollama, otherwise the fake (local, tests).
+        $this->app->bind(DocumentAnalyzer::class, fn () => config('services.document_analyzer.driver') === 'ollama' ? $this->app->make(OllamaDocumentAnalyzer::class) : new FakeDocumentAnalyzer);
     }
 
     /**
