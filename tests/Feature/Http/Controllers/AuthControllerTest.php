@@ -8,6 +8,7 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
+use Tymon\JWTAuth\Facades\JWTAuth;
 
 dataset('accounts', [
     'user' => [fn () => User::factory()->create(), 'user'],
@@ -19,7 +20,7 @@ dataset('accounts', [
  */
 function loginPayload(string $email, string $password = 'password'): array
 {
-    return ['email' => $email, 'password' => $password, 'device_name' => 'iPhone 15'];
+    return ['email' => $email, 'password' => $password];
 }
 
 it('signs in with email and password and logs it', function (Admin|User $account, string $guard) {
@@ -29,10 +30,9 @@ it('signs in with email and password and logs it', function (Admin|User $account
         ->assertJsonPath('data.user', ['id' => $account->id, 'name' => $account->name, 'email' => $account->email])
         ->json('data.token');
 
-    $this->withToken($token)->getJson("/api/{$guard}/auth/me")->assertOk()->assertJsonPath('data.email', $account->email);
+    $this->withToken($token)->getJson("/api/{$guard}/auth/me")->assertOk()->assertJsonPath('email', $account->email);
 
-    expect($account->tokens()->sole()->name)->toBe('iPhone 15')
-        ->and(Activity::latest('id')->first())
+    expect(Activity::latest('id')->first())
         ->description->toBe("{$account->getMorphClass()}.logged_in")
         ->causer_type->toBe($account->getMorphClass())
         ->causer_id->toBe($account->id);
@@ -42,8 +42,6 @@ it('rejects a wrong password without issuing a token', function (Admin|User $acc
     $this->postJson("/api/{$guard}/auth/login", loginPayload($account->email, 'wrong-password'))
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['password' => 'The password is incorrect.']);
-
-    expect($account->tokens()->count())->toBe(0);
 })->with('accounts');
 
 it('rejects an email that is not registered', function () {
@@ -59,7 +57,6 @@ it('rejects an invalid sign-in payload', function (array $overrides, string $fie
 })->with([
     'with a malformed email' => [['email' => 'not-an-email'], 'email'],
     'without a password' => [['password' => ''], 'password'],
-    'without a device name' => [['device_name' => ''], 'device_name'],
 ]);
 
 it('looks the email up only in the table of its own guard', function () {
@@ -71,7 +68,7 @@ it('looks the email up only in the table of its own guard', function () {
 });
 
 it('refuses a deactivated account at login and on its existing tokens', function (Admin|User $account, string $guard) {
-    $token = $account->createToken('phone')->plainTextToken;
+    $token = JWTAuth::fromUser($account);
     $account->forceFill(['is_active' => false])->save();
 
     $this->postJson("/api/{$guard}/auth/login", loginPayload($account->email))
@@ -94,25 +91,26 @@ it('limits sign-in attempts per minute', function () {
 it('rejects a token of the other guard', function () {
     $user = User::factory()->create();
 
-    $this->withToken($user->createToken('phone')->plainTextToken)->getJson('/api/admin/auth/me')->assertUnauthorized();
+    $this->withToken(JWTAuth::fromUser($user))->getJson('/api/admin/auth/me')->assertUnauthorized();
 });
 
-it('signs out by revoking the token of the session only', function (Admin|User $account, string $guard) {
-    $token = $account->createToken('phone')->plainTextToken;
-    $account->createToken('tablet');
+it('signs out by blacklisting the token of the session only', function (Admin|User $account, string $guard) {
+    $token = JWTAuth::fromUser($account);
+    $this->travelTo(now()->addSecond());
+    $other = JWTAuth::fromUser($account);
 
     $this->withToken($token)->postJson("/api/{$guard}/auth/logout")
         ->assertOk()
         ->assertJsonPath('message', 'Logged out successfully.');
 
-    expect($account->tokens()->pluck('name')->all())->toBe(['tablet']);
-
-    $this->app['auth']->forgetGuards();
+    forgetSession();
     $this->withToken($token)->getJson("/api/{$guard}/auth/me")->assertUnauthorized();
+    forgetSession();
+    $this->withToken($other)->getJson("/api/{$guard}/auth/me")->assertOk();
 })->with('accounts');
 
 it('registers an applicant and signs them in', function () {
-    $payload = ['name' => 'Suha', 'email' => 'suha@example.com', 'phone' => '07701234567', 'password' => 'secret123', 'password_confirmation' => 'secret123', 'device_name' => 'iPhone 15'];
+    $payload = ['name' => 'Suha', 'email' => 'suha@example.com', 'phone' => '07701234567', 'password' => 'secret123', 'password_confirmation' => 'secret123'];
 
     $token = $this->postJson('/api/user/auth/register', $payload)
         ->assertCreated()
@@ -123,16 +121,16 @@ it('registers an applicant and signs them in', function () {
     $user = User::firstWhere('email', 'suha@example.com');
 
     expect(Hash::check('secret123', $user->password))->toBeTrue()
-        ->and($user->is_active)->toBeTrue()
+        ->and($user->is_active)->toBeTruthy()
         ->and(Activity::where('description', 'user.registered')->sole()->causer_id)->toBe($user->id);
 
-    $this->withToken($token)->getJson('/api/user/auth/me')->assertOk()->assertJsonPath('data.id', $user->id);
+    $this->withToken($token)->getJson('/api/user/auth/me')->assertOk()->assertJsonPath('id', $user->id);
 });
 
 it('rejects an invalid registration payload', function (array $overrides, string $field) {
     User::factory()->create(['email' => 'taken@example.com']);
 
-    $payload = ['name' => 'Suha', 'email' => 'suha@example.com', 'phone' => '07701234567', 'password' => 'secret123', 'password_confirmation' => 'secret123', 'device_name' => 'iPhone 15'];
+    $payload = ['name' => 'Suha', 'email' => 'suha@example.com', 'phone' => '07701234567', 'password' => 'secret123', 'password_confirmation' => 'secret123'];
 
     $this->postJson('/api/user/auth/register', [...$payload, ...$overrides])
         ->assertUnprocessable()
@@ -149,16 +147,22 @@ it('has no registration for admins', function () {
 });
 
 it('changes the password and signs out the other devices', function (Admin|User $account, string $guard) {
-    $token = $account->createToken('phone')->plainTextToken;
-    $account->createToken('tablet');
+    $this->travelTo(now()->subMinute());
+    $older = JWTAuth::fromUser($account);
+    $this->travelBack();
+    $token = JWTAuth::fromUser($account);
 
     $this->withToken($token)->putJson("/api/{$guard}/auth/password", ['current_password' => 'password', 'password' => 'newpass123', 'password_confirmation' => 'newpass123'])
         ->assertOk()
         ->assertJsonPath('message', 'Password changed successfully.');
 
     expect(Hash::check('newpass123', $account->fresh()->password))->toBeTrue()
-        ->and($account->tokens()->pluck('name')->all())->toBe(['phone'])
         ->and(Activity::where('description', "{$account->getMorphClass()}.password_changed")->exists())->toBeTrue();
+
+    forgetSession();
+    $this->withToken($older)->getJson("/api/{$guard}/auth/me")->assertUnauthorized();
+    forgetSession();
+    $this->withToken($token)->getJson("/api/{$guard}/auth/me")->assertOk();
 })->with('accounts');
 
 it('refuses to change the password when the current one is wrong', function () {
@@ -203,7 +207,7 @@ it('refuses a reset link for an unregistered or deactivated email', function () 
 });
 
 it('resets the password with the emailed token and signs out every device', function (Admin|User $account, string $guard) {
-    $account->createToken('phone');
+    $session = JWTAuth::fromUser($account);
     $token = Password::broker($guard === 'admin' ? 'admins' : 'users')->createToken($account);
 
     $this->postJson("/api/{$guard}/auth/reset-password", ['token' => $token, 'email' => $account->email, 'password' => 'newpass123', 'password_confirmation' => 'newpass123'])
@@ -211,10 +215,10 @@ it('resets the password with the emailed token and signs out every device', func
         ->assertJsonPath('message', 'Password reset successfully.');
 
     expect(Hash::check('newpass123', $account->fresh()->password))->toBeTrue()
-        ->and($account->tokens()->count())->toBe(0)
         ->and(Activity::where('description', "{$account->getMorphClass()}.password_reset")->exists())->toBeTrue();
 
-    $this->postJson("/api/{$guard}/auth/login", loginPayload($account->email, 'newpass123'))->assertOk();
+    $this->withToken($session)->getJson("/api/{$guard}/auth/me")->assertUnauthorized();
+    $this->withoutToken()->postJson("/api/{$guard}/auth/login", loginPayload($account->email, 'newpass123'))->assertOk();
 })->with('accounts');
 
 it('rejects an invalid reset token', function () {
@@ -242,8 +246,8 @@ it('shows the signed-in account with its roles', function () {
 
     $this->actingAs($admin, 'admin')->getJson('/api/admin/auth/me')
         ->assertOk()
-        ->assertJsonPath('data.id', $admin->id)
-        ->assertJsonPath('data.is_owner', false)
-        ->assertJsonPath('data.role.name', $admin->roles->first()->name)
-        ->assertJsonMissingPath('data.password');
+        ->assertJsonPath('id', $admin->id)
+        ->assertJsonPath('is_owner', false)
+        ->assertJsonPath('role.name', $admin->roles->first()->name)
+        ->assertJsonMissingPath('password');
 });

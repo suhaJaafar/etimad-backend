@@ -24,10 +24,10 @@ it('lists the applicant\'s notifications newest first with the unread count, and
 
     $id = $response->json('data.0.id');
     $this->actingAs($user, 'user')->postJson("/api/user/my/notifications/{$id}/read")->assertOk();
-    $this->actingAs($user, 'user')->getJson('/api/user/my/notifications/unread-count')->assertJsonPath('data.unread_count', 2);
+    $this->actingAs($user, 'user')->getJson('/api/user/my/notifications/unread-count')->assertJsonPath('unread_count', 2);
 
-    $this->actingAs($user, 'user')->postJson('/api/user/my/notifications/read-all')->assertOk()->assertJsonPath('data.marked', 2);
-    $this->actingAs($user, 'user')->getJson('/api/user/my/notifications/unread-count')->assertJsonPath('data.unread_count', 0);
+    $this->actingAs($user, 'user')->postJson('/api/user/my/notifications/read-all')->assertOk()->assertJsonPath('marked', 2);
+    $this->actingAs($user, 'user')->getJson('/api/user/my/notifications/unread-count')->assertJsonPath('unread_count', 0);
 
     $this->actingAs(User::factory()->create(), 'user')->postJson("/api/user/my/notifications/{$id}/read")->assertNotFound();
     $this->actingAs(User::factory()->create(), 'user')->getJson('/api/user/my/notifications')->assertJsonCount(0, 'data');

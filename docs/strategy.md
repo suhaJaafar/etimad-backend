@@ -135,11 +135,11 @@ Agreed with Hussein Alaa: Etimad is built on its own and doesn't depend on his r
 
 ## 10. Conventions for the next features
 
-Sign-in and authorization follow the fazaa backend (done). Everything else follows the wedding backend:
+Sign-in and authorization follow the fazaa backend (done). The code structure follows the go3an backend, the rest the wedding backend:
 
-- `app/Domain/{Module}/{Actions,Queries}`: one class per use case with a `handle` method; `Find*` queries throw a translated 404.
+- `app/Http/Modules/{Module}/{Actions,Queries,DTOs}`: one class per use case with an `execute` method, taking a DTO built from the validated input; `Find*` queries throw a translated 404.
 - Thin controllers with the permission middleware in the constructor, one FormRequest per action, and an API Resource for every response.
-- Statuses as int-backed enums; list queries paginated with `per_page`.
+- Statuses as int-backed enums in `app/`, compared by value since the models have no casts; small filter scopes on the models; list queries paginated with `per_page`.
 - New permission modules in `PermissionSeeder::MODULES`.
 - Every message through `__()`, with its Arabic line in `lang/ar.json`.
 - A factory per model and a feature test per endpoint.

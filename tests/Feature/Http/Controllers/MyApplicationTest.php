@@ -1,9 +1,9 @@
 <?php
 
-use App\Enums\ApplicantType;
-use App\Enums\ApplicationSource;
-use App\Enums\ApplicationStatus;
-use App\Enums\DocumentStatus;
+use App\ApplicantTypeEnum;
+use App\ApplicationSourceEnum;
+use App\ApplicationStatusEnum;
+use App\DocumentStatusEnum;
 use App\Models\Application;
 use App\Models\ApplicationDocument;
 use App\Models\ApplicationDocumentFile;
@@ -23,8 +23,8 @@ it('starts a draft with the applicant\'s details and shows its checklist', funct
     $this->actingAs($user, 'user')->postJson('/api/user/my/application', applicationDetails())
         ->assertCreated()
         ->assertJsonPath('message', 'Application created successfully.')
-        ->assertJsonPath('data.status', ApplicationStatus::Draft->value)
-        ->assertJsonPath('data.source', ApplicationSource::Portal->value)
+        ->assertJsonPath('data.status', ApplicationStatusEnum::Draft->value)
+        ->assertJsonPath('data.source', ApplicationSourceEnum::Portal->value)
         ->assertJsonPath('data.phone', '+9647701234567')
         ->assertJsonPath('data.submitted_at', null)
         ->assertJsonPath('data.missing_documents.0.name', 'Lease')
@@ -33,8 +33,8 @@ it('starts a draft with the applicant\'s details and shows its checklist', funct
 
     $this->actingAs($user, 'user')->getJson('/api/user/my/application')
         ->assertOk()
-        ->assertJsonPath('data.id', $user->application->id)
-        ->assertJsonPath('data.name', 'شركة الأمين للنقل والتوصيل');
+        ->assertJsonPath('id', $user->application->id)
+        ->assertJsonPath('name', 'شركة الأمين للنقل والتوصيل');
 });
 
 it('takes the location as optional', function () {
@@ -59,7 +59,7 @@ it('keeps one application per account', function () {
 });
 
 it('lets the applicant correct the details until the application is complete', function () {
-    $application = Application::factory()->submitted(ApplicationStatus::Incomplete)->create();
+    $application = Application::factory()->submitted(ApplicationStatusEnum::Incomplete)->create();
     $user = $application->user;
 
     $this->actingAs($user, 'user')->putJson('/api/user/my/application', ['landmark' => 'خلف جامع الرحمن', 'phone' => '07801234567'])
@@ -68,7 +68,7 @@ it('lets the applicant correct the details until the application is complete', f
         ->assertJsonPath('data.landmark', 'خلف جامع الرحمن')
         ->assertJsonPath('data.phone', '+9647801234567');
 
-    $application->update(['status' => ApplicationStatus::Complete]);
+    $application->update(['status' => ApplicationStatusEnum::Complete]);
 
     $this->actingAs($user, 'user')->putJson('/api/user/my/application', ['landmark' => 'قرب السوق'])
         ->assertConflict()
@@ -83,14 +83,14 @@ it('uploads the documents and follows them on the checklist, without the names o
     $this->actingAs($application->user, 'user')->postJson('/api/user/my/application/documents', ['document_type_id' => $ids->id, 'files' => [scan('front.heic', 900, 'image/heic'), scan('back.heic', 900, 'image/heic')]])
         ->assertCreated()
         ->assertJsonPath('message', 'Document uploaded successfully.')
-        ->assertJsonPath('data.status', ApplicationStatus::Draft->value)
-        ->assertJsonPath('data.documents.0.document.status', DocumentStatus::Pending->value)
+        ->assertJsonPath('data.status', ApplicationStatusEnum::Draft->value)
+        ->assertJsonPath('data.documents.0.document.status', DocumentStatusEnum::Pending->value)
         ->assertJsonPath('data.documents.0.document.files.*.name', ['front.heic', 'back.heic'])
         ->assertJsonMissingPath('data.documents.0.document.reviewed_by');
 });
 
 it('uploads only the documents its type is asked for', function () {
-    $application = Application::factory()->create(['type' => ApplicantType::Company]);
+    $application = Application::factory()->create(['type' => ApplicantTypeEnum::Company]);
 
     $this->actingAs($application->user, 'user')->postJson('/api/user/my/application/documents', ['document_type_id' => DocumentType::factory()->forOffices()->create()->id, 'files' => [scan()]])
         ->assertUnprocessable()
@@ -106,7 +106,7 @@ it('submits the application, incomplete while documents are missing, and only on
     $this->actingAs($application->user, 'user')->postJson('/api/user/my/application/submit')
         ->assertOk()
         ->assertJsonPath('message', 'Application submitted successfully.')
-        ->assertJsonPath('data.status', ApplicationStatus::Incomplete->value)
+        ->assertJsonPath('data.status', ApplicationStatusEnum::Incomplete->value)
         ->assertJsonPath('data.missing_documents.*.id', [$quote->id]);
 
     expect($application->fresh()->submitted_at)->not->toBeNull();
@@ -124,7 +124,7 @@ it('goes to review once every required document is uploaded', function () {
 
     $this->actingAs($application->user, 'user')->postJson('/api/user/my/application/submit')
         ->assertOk()
-        ->assertJsonPath('data.status', ApplicationStatus::UnderReview->value);
+        ->assertJsonPath('data.status', ApplicationStatusEnum::UnderReview->value);
 });
 
 it('discards a draft with its files, but not a submitted application', function () {

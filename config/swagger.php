@@ -191,7 +191,8 @@ return [
     'auth_middlewares' => [
         'auth',
         'auth:api',
-        'auth:sanctum',
+        'auth:admin',
+        'auth:user',
     ],
 
     /*
@@ -412,11 +413,9 @@ return [
             'fields' => [
                 'email' => 'Email',
                 'password' => 'Password',
-                'device_name' => 'Device name',
             ],
             'token_path' => 'data.token',
             'security_scheme' => 'bearerAuth',
-            'prefill' => ['device_name' => 'swagger'],
         ],
         [
             'name' => 'User',
@@ -425,11 +424,9 @@ return [
             'fields' => [
                 'email' => 'Email',
                 'password' => 'Password',
-                'device_name' => 'Device name',
             ],
             'token_path' => 'data.token',
             'security_scheme' => 'bearerAuth',
-            'prefill' => ['device_name' => 'swagger'],
         ],
     ],
 

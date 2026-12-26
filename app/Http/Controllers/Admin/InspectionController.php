@@ -2,24 +2,29 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Domain\Applications\Queries\FindApplication;
-use App\Domain\Inspections\Actions\FileInspectionReport;
-use App\Domain\Inspections\Actions\RemoveInspectionPhoto;
-use App\Domain\Inspections\Actions\RescheduleInspection;
-use App\Domain\Inspections\Actions\ScheduleInspection;
-use App\Domain\Inspections\Actions\UploadInspectionPhotos;
-use App\Domain\Inspections\Queries\FindInspection;
-use App\Domain\Inspections\Queries\FindInspectionPhoto;
-use App\Domain\Inspections\Queries\ListInspections;
 use App\Http\Controllers\Controller;
+use App\Http\Modules\Applications\Queries\FindApplicationByIdQuery;
+use App\Http\Modules\Inspections\Actions\FileInspectionReportAction;
+use App\Http\Modules\Inspections\Actions\RemoveInspectionPhotoAction;
+use App\Http\Modules\Inspections\Actions\RescheduleInspectionAction;
+use App\Http\Modules\Inspections\Actions\ScheduleInspectionAction;
+use App\Http\Modules\Inspections\Actions\UploadInspectionPhotosAction;
+use App\Http\Modules\Inspections\DTOs\FileInspectionReportData;
+use App\Http\Modules\Inspections\DTOs\InspectionListData;
+use App\Http\Modules\Inspections\DTOs\RescheduleInspectionData;
+use App\Http\Modules\Inspections\DTOs\ScheduleInspectionData;
+use App\Http\Modules\Inspections\DTOs\UploadInspectionPhotosData;
+use App\Http\Modules\Inspections\Queries\FindInspectionPhotoByIdQuery;
+use App\Http\Modules\Inspections\Queries\FindInspectionQuery;
+use App\Http\Modules\Inspections\Queries\ListInspectionsQuery;
 use App\Http\Requests\FileInspectionReportRequest;
 use App\Http\Requests\IndexInspectionRequest;
 use App\Http\Requests\RescheduleInspectionRequest;
 use App\Http\Requests\ScheduleInspectionRequest;
 use App\Http\Requests\UploadInspectionPhotosRequest;
 use App\Http\Resources\InspectionResource;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The site inspections: the staff schedule the visit of a complete application, and the inspector who goes uploads the
@@ -27,56 +32,65 @@ use Illuminate\Http\Request;
  */
 class InspectionController extends Controller
 {
-    public function __construct()
-    {
+    public function __construct(
+        private readonly ListInspectionsQuery $listInspectionsQuery,
+        private readonly FindApplicationByIdQuery $findApplicationByIdQuery,
+        private readonly FindInspectionQuery $findInspectionQuery,
+        private readonly FindInspectionPhotoByIdQuery $findInspectionPhotoByIdQuery,
+        private readonly ScheduleInspectionAction $scheduleInspectionAction,
+        private readonly RescheduleInspectionAction $rescheduleInspectionAction,
+        private readonly UploadInspectionPhotosAction $uploadInspectionPhotosAction,
+        private readonly RemoveInspectionPhotoAction $removeInspectionPhotoAction,
+        private readonly FileInspectionReportAction $fileInspectionReportAction,
+    ) {
         $this->middleware('permission:inspections.view')->only('index');
         $this->middleware('permission:inspections.schedule')->only(['store', 'update']);
         $this->middleware('permission:inspections.report')->only(['storePhotos', 'destroyPhoto', 'report']);
     }
 
-    public function index(IndexInspectionRequest $request, ListInspections $listInspections): JsonResponse
+    public function index(IndexInspectionRequest $request)
     {
-        return $this->success(InspectionResource::collection($listInspections->handle($request->validated(), $request->user())));
+        return InspectionResource::collection($this->listInspectionsQuery->execute(InspectionListData::fromArray($request->validated()), $request->user()));
     }
 
-    public function store(ScheduleInspectionRequest $request, string $id, FindApplication $findApplication, ScheduleInspection $scheduleInspection): JsonResponse
+    public function store(ScheduleInspectionRequest $request, int $id)
     {
-        $application = $findApplication->handle($id);
-        $scheduleInspection->handle($application, $request->inspector(), $request->scheduledAt(), $request->user());
+        $application = $this->findApplicationByIdQuery->execute($id);
+        $this->scheduleInspectionAction->execute($application, ScheduleInspectionData::fromArray($request->validated()), $request->user());
 
-        return $this->success(ApplicationController::details($application), __('Inspection scheduled successfully.'), 201);
+        return response()->json(['message' => __('Inspection scheduled successfully.'), 'data' => ApplicationController::details($application)], Response::HTTP_CREATED);
     }
 
-    public function update(RescheduleInspectionRequest $request, string $id, FindApplication $findApplication, FindInspection $findInspection, RescheduleInspection $rescheduleInspection): JsonResponse
+    public function update(RescheduleInspectionRequest $request, int $id)
     {
-        $application = $findApplication->handle($id);
-        $rescheduleInspection->handle($application, $findInspection->handle($application), $request->inspector()?->id, $request->scheduledAt());
+        $application = $this->findApplicationByIdQuery->execute($id);
+        $this->rescheduleInspectionAction->execute($application, $this->findInspectionQuery->execute($application), RescheduleInspectionData::fromArray($request->validated()));
 
-        return $this->success(ApplicationController::details($application), __('Inspection updated successfully.'));
+        return response()->json(['message' => __('Inspection updated successfully.'), 'data' => ApplicationController::details($application)]);
     }
 
-    public function storePhotos(UploadInspectionPhotosRequest $request, string $id, FindApplication $findApplication, FindInspection $findInspection, UploadInspectionPhotos $uploadPhotos): JsonResponse
+    public function storePhotos(UploadInspectionPhotosRequest $request, int $id)
     {
-        $application = $findApplication->handle($id);
-        $uploadPhotos->handle($findInspection->handle($application), $request->user(), $request->file('photos'));
+        $application = $this->findApplicationByIdQuery->execute($id);
+        $this->uploadInspectionPhotosAction->execute($this->findInspectionQuery->execute($application), $request->user(), UploadInspectionPhotosData::fromArray($request->validated()));
 
-        return $this->success(ApplicationController::details($application), __('Photos uploaded successfully.'), 201);
+        return response()->json(['message' => __('Photos uploaded successfully.'), 'data' => ApplicationController::details($application)], Response::HTTP_CREATED);
     }
 
-    public function destroyPhoto(Request $request, string $id, string $photoId, FindApplication $findApplication, FindInspection $findInspection, FindInspectionPhoto $findPhoto, RemoveInspectionPhoto $removePhoto): JsonResponse
+    public function destroyPhoto(Request $request, int $id, int $photoId)
     {
-        $application = $findApplication->handle($id);
-        $inspection = $findInspection->handle($application);
-        $removePhoto->handle($inspection, $request->user(), $findPhoto->handle($inspection, $photoId));
+        $application = $this->findApplicationByIdQuery->execute($id);
+        $inspection = $this->findInspectionQuery->execute($application);
+        $this->removeInspectionPhotoAction->execute($inspection, $request->user(), $this->findInspectionPhotoByIdQuery->execute($inspection, $photoId));
 
-        return $this->success(ApplicationController::details($application), __('Photo removed successfully.'));
+        return response()->json(['message' => __('Photo removed successfully.'), 'data' => ApplicationController::details($application)]);
     }
 
-    public function report(FileInspectionReportRequest $request, string $id, FindApplication $findApplication, FindInspection $findInspection, FileInspectionReport $fileReport): JsonResponse
+    public function report(FileInspectionReportRequest $request, int $id)
     {
-        $application = $findApplication->handle($id);
-        $fileReport->handle($application, $findInspection->handle($application), $request->user(), $request->boolean('recommended'), $request->validated('notes'));
+        $application = $this->findApplicationByIdQuery->execute($id);
+        $this->fileInspectionReportAction->execute($application, $this->findInspectionQuery->execute($application), $request->user(), FileInspectionReportData::fromArray($request->validated()));
 
-        return $this->success(ApplicationController::details($application), __('Inspection report filed.'));
+        return response()->json(['message' => __('Inspection report filed.'), 'data' => ApplicationController::details($application)]);
     }
 }

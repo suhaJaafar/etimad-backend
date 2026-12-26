@@ -2,24 +2,31 @@
 
 namespace Database\Seeders;
 
-use App\Domain\Applications\Actions\CreateApplication;
-use App\Domain\Applications\Actions\DecideApplication;
-use App\Domain\Applications\Actions\SendForDecision;
-use App\Domain\Applications\Actions\StartApplication;
-use App\Domain\Applications\Actions\SubmitApplication;
-use App\Domain\Documents\Actions\AnalyzeDocument;
-use App\Domain\Documents\Actions\ExpireDocuments;
-use App\Domain\Documents\Actions\QueueDocumentAnalysis;
-use App\Domain\Documents\Actions\RejectDocument;
-use App\Domain\Documents\Actions\UploadDocumentFiles;
-use App\Domain\Documents\Actions\VerifyDocument;
-use App\Domain\Inspections\Actions\FileInspectionReport;
-use App\Domain\Inspections\Actions\ScheduleInspection;
-use App\Domain\Inspections\Actions\UploadInspectionPhotos;
-use App\Enums\ApplicantType;
-use App\Enums\ApplicationSource;
-use App\Enums\Guard;
-use App\Enums\RejectionReason;
+use App\ApplicantTypeEnum;
+use App\ApplicationSourceEnum;
+use App\GuardEnum;
+use App\Http\Modules\Applications\Actions\CreateApplicationAction;
+use App\Http\Modules\Applications\Actions\DecideApplicationAction;
+use App\Http\Modules\Applications\Actions\SendForDecisionAction;
+use App\Http\Modules\Applications\Actions\StartApplicationAction;
+use App\Http\Modules\Applications\Actions\SubmitApplicationAction;
+use App\Http\Modules\Applications\DTOs\CreateApplicationData;
+use App\Http\Modules\Applications\DTOs\DecideApplicationData;
+use App\Http\Modules\Documents\Actions\AnalyzeDocumentAction;
+use App\Http\Modules\Documents\Actions\ExpireDocumentsAction;
+use App\Http\Modules\Documents\Actions\QueueDocumentAnalysisAction;
+use App\Http\Modules\Documents\Actions\RejectDocumentAction;
+use App\Http\Modules\Documents\Actions\UploadDocumentFilesAction;
+use App\Http\Modules\Documents\Actions\VerifyDocumentAction;
+use App\Http\Modules\Documents\DTOs\RejectDocumentData;
+use App\Http\Modules\Documents\DTOs\UploadDocumentFilesData;
+use App\Http\Modules\Documents\DTOs\VerifyDocumentData;
+use App\Http\Modules\Inspections\Actions\FileInspectionReportAction;
+use App\Http\Modules\Inspections\Actions\ScheduleInspectionAction;
+use App\Http\Modules\Inspections\Actions\UploadInspectionPhotosAction;
+use App\Http\Modules\Inspections\DTOs\FileInspectionReportData;
+use App\Http\Modules\Inspections\DTOs\ScheduleInspectionData;
+use App\Http\Modules\Inspections\DTOs\UploadInspectionPhotosData;
 use App\Models\Admin;
 use App\Models\Application;
 use App\Models\ApplicationDocument;
@@ -27,6 +34,7 @@ use App\Models\DocumentType;
 use App\Models\Governorate;
 use App\Models\Role;
 use App\Models\User;
+use App\RejectionReasonEnum;
 use App\Services\DocumentAnalysis\DocumentAnalyzer;
 use App\Services\DocumentAnalysis\FakeDocumentAnalyzer;
 use App\Services\DocumentFileService;
@@ -37,6 +45,7 @@ use Illuminate\Database\Seeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Random\Engine\Mt19937;
@@ -88,36 +97,36 @@ class DemoSeeder extends Seeder
      * The demo applications as [type, name, owner, governorate ISO code, address, landmark, story]. The story is how far
      * it got; see tell().
      *
-     * @var list<array{ApplicantType, string, string, string, string, string, string}>
+     * @var list<array{ApplicantTypeEnum, string, string, string, string, string, string}>
      */
     private const APPLICATIONS = [
-        [ApplicantType::Company, 'شركة الأمين للنقل والتوصيل', 'علي حسين كاظم', 'IQ-BG', 'الكرادة داخل، محلة 901، زقاق 6', 'قرب مجمع ابن سينا', 'rejected_lease'],
-        [ApplicantType::Office, 'مكتب نجمة بغداد للتوصيل السريع', 'أحمد قاسم الساعدي', 'IQ-BG', 'حي الجامعة، شارع الربيع', 'قرب جامع الرحمن', 'complete'],
-        [ApplicantType::Company, 'شركة الرافدين السريع لخدمات التوصيل', 'مصطفى عادل الجبوري', 'IQ-BG', 'المنصور، شارع 14 رمضان', 'قرب مطعم الساعة', 'complete'],
-        [ApplicantType::Company, 'شركة نخلة البصرة للتوصيل', 'حيدر جبار المالكي', 'IQ-BA', 'العشار، شارع الكورنيش', 'قرب ساحة أم البروم', 'review'],
-        [ApplicantType::Company, 'شركة دجلة للنقل العام والتوصيل', 'سيف خالد العبيدي', 'IQ-NI', 'الموصل، حي الزهور', 'قرب جامعة الموصل', 'missing'],
-        [ApplicantType::Company, 'شركة أربيل إكسبريس للتوصيل', 'كاروان أحمد محمد', 'IQ-AR', 'أربيل، شارع 100 متري', 'قرب فاميلي مول', 'receipt'],
-        [ApplicantType::Company, 'شركة النجف الأشرف للتوصيل السريع', 'عباس هادي الكعبي', 'IQ-NA', 'النجف، حي الأمير', 'قرب مستشفى الصدر', 'expired'],
-        [ApplicantType::Company, 'شركة الفرات الأوسط لخدمات التوصيل', 'ضياء كريم الحسناوي', 'IQ-KA', 'كربلاء، حي الحسين', 'قرب مدينة الألعاب', 'draft'],
-        [ApplicantType::Company, 'شركة بابل للنقل والتوصيل', 'أحمد ناظم الشمري', 'IQ-BB', 'الحلة، حي البكرلي', 'قرب جامعة بابل', 'paper'],
-        [ApplicantType::Company, 'شركة الوسط للتوصيل', 'علي جواد الزبيدي', 'IQ-WA', 'الكوت، حي الجمهورية', 'قرب سدة الكوت', 'walk_in'],
-        [ApplicantType::Company, 'شركة الجنوب الذهبي للتوصيل', 'نزار فاضل الحلفي', 'IQ-DQ', 'الناصرية، حي الحبوبي', 'قرب ساحة الحبوبي', 'uploaded_again'],
-        [ApplicantType::Office, 'مكتب الصقر للتوصيل', 'ليث صباح التميمي', 'IQ-BG', 'زيونة، شارع الربيعي', 'قرب إعدادية زيونة', 'review'],
-        [ApplicantType::Office, 'مكتب الكوفة للتوصيل', 'مرتضى رحيم الكوفي', 'IQ-NA', 'الكوفة، حي ميثم التمار', 'قرب مسجد الكوفة', 'missing'],
-        [ApplicantType::Office, 'مكتب السليمانية للتوصيل السريع', 'آزاد عمر رشيد', 'IQ-SU', 'السليمانية، شارع سالم', 'قرب بازار السليمانية', 'rejected_ids'],
-        [ApplicantType::Office, 'مكتب الأنبار للتوصيل', 'عمر ياسين الدليمي', 'IQ-AN', 'الرمادي، حي الأندلس', 'قرب جسر الرمادي', 'draft'],
-        [ApplicantType::Office, 'مكتب ديالى السريع', 'محمد عبد الكريم العزاوي', 'IQ-DI', 'بعقوبة، حي المعلمين', 'قرب كورنيش بعقوبة', 'walk_in'],
-        [ApplicantType::Office, 'مكتب الشعلة للتوصيل', 'رعد ستار الفريجي', 'IQ-BG', 'الشعلة، شارع السوق', 'قرب ساحة الشعلة', 'paper'],
-        [ApplicantType::Office, 'مكتب العمارة للتوصيل', 'جاسم محمد الساعدي', 'IQ-MA', 'العمارة، حي الحسين', 'قرب جسر العمارة', 'expired'],
-        [ApplicantType::Office, 'مكتب الديوانية السريع', 'فراس عباس الخزاعي', 'IQ-QA', 'الديوانية، حي العسكري', 'قرب ساحة الساعة', 'complete'],
-        [ApplicantType::Office, 'مكتب كركوك للتوصيل', 'دلشاد كمال أحمد', 'IQ-KI', 'كركوك، حي الواسطي', 'قرب قلعة كركوك', 'flagged'],
-        [ApplicantType::Company, 'شركة المنصور الحديثة للتوصيل', 'باسم حميد الدراجي', 'IQ-BG', 'المنصور، شارع الأميرات', 'قرب جامع الملوكي', 'scheduled'],
-        [ApplicantType::Office, 'مكتب الزبير للتوصيل', 'قاسم عبد الحسين البدران', 'IQ-BA', 'الزبير، حي الشهداء', 'قرب سوق الزبير', 'overdue'],
-        [ApplicantType::Company, 'شركة سامراء للخدمات اللوجستية', 'خالد إبراهيم السامرائي', 'IQ-SD', 'سامراء، حي القادسية', 'قرب الملوية', 'inspected'],
-        [ApplicantType::Office, 'مكتب الكاظمية للتوصيل', 'علاء رزاق الكاظمي', 'IQ-BG', 'الكاظمية، شارع باب المراد', 'قرب ساحة عدن', 'not_recommended'],
-        [ApplicantType::Company, 'شركة دهوك للتوصيل السريع', 'شيروان صالح حسن', 'IQ-DA', 'دهوك، شارع زاخو', 'قرب جامعة دهوك', 'awaiting_decision'],
-        [ApplicantType::Company, 'شركة الحلة الأولى للتوصيل', 'مهند كاظم الجنابي', 'IQ-BB', 'الحلة، شارع 40', 'قرب ساحة الاحتفالات', 'approved'],
-        [ApplicantType::Office, 'مكتب السماوة للتوصيل', 'حامد عزيز الزيادي', 'IQ-MU', 'السماوة، حي الجمهوري', 'قرب جسر السماوة', 'rejected'],
+        [ApplicantTypeEnum::Company, 'شركة الأمين للنقل والتوصيل', 'علي حسين كاظم', 'IQ-BG', 'الكرادة داخل، محلة 901، زقاق 6', 'قرب مجمع ابن سينا', 'rejected_lease'],
+        [ApplicantTypeEnum::Office, 'مكتب نجمة بغداد للتوصيل السريع', 'أحمد قاسم الساعدي', 'IQ-BG', 'حي الجامعة، شارع الربيع', 'قرب جامع الرحمن', 'complete'],
+        [ApplicantTypeEnum::Company, 'شركة الرافدين السريع لخدمات التوصيل', 'مصطفى عادل الجبوري', 'IQ-BG', 'المنصور، شارع 14 رمضان', 'قرب مطعم الساعة', 'complete'],
+        [ApplicantTypeEnum::Company, 'شركة نخلة البصرة للتوصيل', 'حيدر جبار المالكي', 'IQ-BA', 'العشار، شارع الكورنيش', 'قرب ساحة أم البروم', 'review'],
+        [ApplicantTypeEnum::Company, 'شركة دجلة للنقل العام والتوصيل', 'سيف خالد العبيدي', 'IQ-NI', 'الموصل، حي الزهور', 'قرب جامعة الموصل', 'missing'],
+        [ApplicantTypeEnum::Company, 'شركة أربيل إكسبريس للتوصيل', 'كاروان أحمد محمد', 'IQ-AR', 'أربيل، شارع 100 متري', 'قرب فاميلي مول', 'receipt'],
+        [ApplicantTypeEnum::Company, 'شركة النجف الأشرف للتوصيل السريع', 'عباس هادي الكعبي', 'IQ-NA', 'النجف، حي الأمير', 'قرب مستشفى الصدر', 'expired'],
+        [ApplicantTypeEnum::Company, 'شركة الفرات الأوسط لخدمات التوصيل', 'ضياء كريم الحسناوي', 'IQ-KA', 'كربلاء، حي الحسين', 'قرب مدينة الألعاب', 'draft'],
+        [ApplicantTypeEnum::Company, 'شركة بابل للنقل والتوصيل', 'أحمد ناظم الشمري', 'IQ-BB', 'الحلة، حي البكرلي', 'قرب جامعة بابل', 'paper'],
+        [ApplicantTypeEnum::Company, 'شركة الوسط للتوصيل', 'علي جواد الزبيدي', 'IQ-WA', 'الكوت، حي الجمهورية', 'قرب سدة الكوت', 'walk_in'],
+        [ApplicantTypeEnum::Company, 'شركة الجنوب الذهبي للتوصيل', 'نزار فاضل الحلفي', 'IQ-DQ', 'الناصرية، حي الحبوبي', 'قرب ساحة الحبوبي', 'uploaded_again'],
+        [ApplicantTypeEnum::Office, 'مكتب الصقر للتوصيل', 'ليث صباح التميمي', 'IQ-BG', 'زيونة، شارع الربيعي', 'قرب إعدادية زيونة', 'review'],
+        [ApplicantTypeEnum::Office, 'مكتب الكوفة للتوصيل', 'مرتضى رحيم الكوفي', 'IQ-NA', 'الكوفة، حي ميثم التمار', 'قرب مسجد الكوفة', 'missing'],
+        [ApplicantTypeEnum::Office, 'مكتب السليمانية للتوصيل السريع', 'آزاد عمر رشيد', 'IQ-SU', 'السليمانية، شارع سالم', 'قرب بازار السليمانية', 'rejected_ids'],
+        [ApplicantTypeEnum::Office, 'مكتب الأنبار للتوصيل', 'عمر ياسين الدليمي', 'IQ-AN', 'الرمادي، حي الأندلس', 'قرب جسر الرمادي', 'draft'],
+        [ApplicantTypeEnum::Office, 'مكتب ديالى السريع', 'محمد عبد الكريم العزاوي', 'IQ-DI', 'بعقوبة، حي المعلمين', 'قرب كورنيش بعقوبة', 'walk_in'],
+        [ApplicantTypeEnum::Office, 'مكتب الشعلة للتوصيل', 'رعد ستار الفريجي', 'IQ-BG', 'الشعلة، شارع السوق', 'قرب ساحة الشعلة', 'paper'],
+        [ApplicantTypeEnum::Office, 'مكتب العمارة للتوصيل', 'جاسم محمد الساعدي', 'IQ-MA', 'العمارة، حي الحسين', 'قرب جسر العمارة', 'expired'],
+        [ApplicantTypeEnum::Office, 'مكتب الديوانية السريع', 'فراس عباس الخزاعي', 'IQ-QA', 'الديوانية، حي العسكري', 'قرب ساحة الساعة', 'complete'],
+        [ApplicantTypeEnum::Office, 'مكتب كركوك للتوصيل', 'دلشاد كمال أحمد', 'IQ-KI', 'كركوك، حي الواسطي', 'قرب قلعة كركوك', 'flagged'],
+        [ApplicantTypeEnum::Company, 'شركة المنصور الحديثة للتوصيل', 'باسم حميد الدراجي', 'IQ-BG', 'المنصور، شارع الأميرات', 'قرب جامع الملوكي', 'scheduled'],
+        [ApplicantTypeEnum::Office, 'مكتب الزبير للتوصيل', 'قاسم عبد الحسين البدران', 'IQ-BA', 'الزبير، حي الشهداء', 'قرب سوق الزبير', 'overdue'],
+        [ApplicantTypeEnum::Company, 'شركة سامراء للخدمات اللوجستية', 'خالد إبراهيم السامرائي', 'IQ-SD', 'سامراء، حي القادسية', 'قرب الملوية', 'inspected'],
+        [ApplicantTypeEnum::Office, 'مكتب الكاظمية للتوصيل', 'علاء رزاق الكاظمي', 'IQ-BG', 'الكاظمية، شارع باب المراد', 'قرب ساحة عدن', 'not_recommended'],
+        [ApplicantTypeEnum::Company, 'شركة دهوك للتوصيل السريع', 'شيروان صالح حسن', 'IQ-DA', 'دهوك، شارع زاخو', 'قرب جامعة دهوك', 'awaiting_decision'],
+        [ApplicantTypeEnum::Company, 'شركة الحلة الأولى للتوصيل', 'مهند كاظم الجنابي', 'IQ-BB', 'الحلة، شارع 40', 'قرب ساحة الاحتفالات', 'approved'],
+        [ApplicantTypeEnum::Office, 'مكتب السماوة للتوصيل', 'حامد عزيز الزيادي', 'IQ-MU', 'السماوة، حي الجمهوري', 'قرب جسر السماوة', 'rejected'],
     ];
 
     /**
@@ -169,19 +178,19 @@ class DemoSeeder extends Seeder
     private array $accounts = [];
 
     public function __construct(
-        private StartApplication $startApplication,
-        private CreateApplication $createApplication,
-        private SubmitApplication $submitApplication,
-        private UploadDocumentFiles $uploadFiles,
-        private VerifyDocument $verifyDocument,
-        private RejectDocument $rejectDocument,
-        private ExpireDocuments $expireDocuments,
-        private ScheduleInspection $scheduleInspection,
-        private UploadInspectionPhotos $uploadPhotos,
-        private FileInspectionReport $fileReport,
-        private SendForDecision $sendForDecision,
-        private DecideApplication $decideApplication,
-        private AnalyzeDocument $analyzeDocument,
+        private StartApplicationAction $startApplication,
+        private CreateApplicationAction $createApplication,
+        private SubmitApplicationAction $submitApplication,
+        private UploadDocumentFilesAction $uploadFiles,
+        private VerifyDocumentAction $verifyDocument,
+        private RejectDocumentAction $rejectDocument,
+        private ExpireDocumentsAction $expireDocuments,
+        private ScheduleInspectionAction $scheduleInspection,
+        private UploadInspectionPhotosAction $uploadPhotos,
+        private FileInspectionReportAction $fileReport,
+        private SendForDecisionAction $sendForDecision,
+        private DecideApplicationAction $decideApplication,
+        private AnalyzeDocumentAction $analyzeDocument,
     ) {}
 
     /**
@@ -228,7 +237,7 @@ class DemoSeeder extends Seeder
 
                 // The daily documents:expire run of today, and what followed it.
                 Date::setTestNow($this->now);
-                $this->expireDocuments->handle();
+                $this->expireDocuments->execute();
                 array_map(fn (callable $step) => $step(), $this->afterExpiry);
             });
         } finally {
@@ -248,8 +257,8 @@ class DemoSeeder extends Seeder
     private function seedStaff(): void
     {
         foreach (self::STAFF as [$roleName, $name, $email]) {
-            $admin = Admin::create(['name' => $name, 'email' => $email, 'password' => self::PASSWORD, 'is_active' => true]);
-            $admin->assignRole(Role::query()->forGuard(Guard::Admin)->where('name', $roleName)->sole());
+            $admin = Admin::create(['name' => $name, 'email' => $email, 'password' => Hash::make(self::PASSWORD), 'is_active' => true]);
+            $admin->assignRole(Role::query()->forGuard(GuardEnum::Admin)->where('name', $roleName)->sole());
 
             $this->staff[Str::before($email, '@')] = $admin;
             $this->accounts[] = ["Staff: {$roleName}", $email];
@@ -259,13 +268,13 @@ class DemoSeeder extends Seeder
     /**
      * Seed one application and tell its story.
      */
-    private function seedApplication(int $number, ApplicantType $type, string $name, string $owner, string $iso, string $address, string $landmark, string $story): void
+    private function seedApplication(int $number, ApplicantTypeEnum $type, string $name, string $owner, string $iso, string $address, string $landmark, string $story): void
     {
         $governorate = Governorate::query()->where('iso_code', $iso)->sole();
         $phone = sprintf('+96477%08d', 10_000_000 + $number);
         $located = $this->random->getInt(0, 2) > 0;
         $details = [
-            'type' => $type,
+            'type' => $type->value,
             'name' => $name,
             'owner_name' => $owner,
             'phone' => $phone,
@@ -292,7 +301,7 @@ class DemoSeeder extends Seeder
         }, $phone);
 
         Date::setTestNow($start);
-        $application = $this->startApplication->handle($user, $details);
+        $application = $this->startApplication->execute($user, CreateApplicationData::fromUser($details, $user->id));
 
         if ($number <= 2) {
             $this->accounts[] = ['Applicant: '.$application->name.' ('.str_replace('_', ' ', $story).')', $user->email];
@@ -318,10 +327,10 @@ class DemoSeeder extends Seeder
             'missing' => $this->submit($application, $required->take($required->count() - 2), $uploaded, $submitted),
             'review' => $this->review($this->submit($application, $required, $uploaded, $submitted), $required->take(2), $officer, $reviewed),
             'complete', 'expired' => $this->review($this->submit($application, $required, $uploaded, $submitted), $required, $officer, $reviewed),
-            'rejected_lease' => $this->reviewRejecting($this->submit($application, $required, $uploaded, $submitted), $required, $officer, $reviewed, 'عقد الإيجار', RejectionReason::Other, 'عقد الإيجار غير مختوم من مكتب الدلالية.'),
-            'rejected_ids' => $this->reviewRejecting($this->submit($application, $required, $uploaded, $submitted), $required, $officer, $reviewed, 'مستمسكات المدير المفوض', RejectionReason::Incomplete, 'ظهر بطاقة السكن غير مرفوع.'),
+            'rejected_lease' => $this->reviewRejecting($this->submit($application, $required, $uploaded, $submitted), $required, $officer, $reviewed, 'عقد الإيجار', RejectionReasonEnum::Other, 'عقد الإيجار غير مختوم من مكتب الدلالية.'),
+            'rejected_ids' => $this->reviewRejecting($this->submit($application, $required, $uploaded, $submitted), $required, $officer, $reviewed, 'مستمسكات المدير المفوض', RejectionReasonEnum::Incomplete, 'ظهر بطاقة السكن غير مرفوع.'),
             'uploaded_again' => $this->uploadAll(
-                $this->reviewRejecting($this->submit($application, $required, $uploaded, $submitted), $required, $officer, $reviewed, 'عرض سعر', RejectionReason::Unclear, null),
+                $this->reviewRejecting($this->submit($application, $required, $uploaded, $submitted), $required, $officer, $reviewed, 'عرض سعر', RejectionReasonEnum::Unclear, null),
                 $required->where('name', 'عرض سعر'),
                 $reviewed->addDays(3),
             ),
@@ -373,7 +382,7 @@ class DemoSeeder extends Seeder
         $scheduledOn = max($reviewed->addDay(), $visit->subDays(5));
 
         Date::setTestNow($scheduledOn);
-        $inspection = $this->scheduleInspection->handle($application, $inspector, $visit, $officer);
+        $inspection = $this->scheduleInspection->execute($application, new ScheduleInspectionData($inspector->id, $visit->utc()), $officer);
 
         if (in_array($story, ['scheduled', 'overdue'], true)) {
             return;
@@ -382,30 +391,29 @@ class DemoSeeder extends Seeder
         $recommended = ! in_array($story, ['not_recommended', 'rejected'], true);
 
         Date::setTestNow($visit->addHours(2));
-        $this->uploadPhotos->handle($inspection, $inspector, array_map(
+        $this->uploadPhotos->execute($inspection, $inspector, new UploadInspectionPhotosData(array_map(
             fn (int $photo) => $this->scan(PlaceholderFile::card($this->random->getInt(0, 359)), "site-photo-{$photo}.png"),
             range(1, $this->random->getInt(3, 8)),
-        ));
+        )));
         Date::setTestNow($visit->addHours(4));
-        $this->fileReport->handle($application, $inspection, $inspector, $recommended, $recommended ? null : 'المقر غير مطابق للعنوان المسجل، ولا توجد لوحة تعريفية.');
+        $this->fileReport->execute($application, $inspection, $inspector, new FileInspectionReportData($recommended, $recommended ? null : 'المقر غير مطابق للعنوان المسجل، ولا توجد لوحة تعريفية.'));
 
         if (in_array($story, ['inspected', 'not_recommended'], true)) {
             return;
         }
 
         Date::setTestNow($visit->addDays(2)->setTime(9, 0));
-        $this->sendForDecision->handle($application);
+        $this->sendForDecision->execute($application);
 
         if ($story === 'awaiting_decision') {
             return;
         }
 
         Date::setTestNow($visit->addDays(5)->setTime(9, 30));
-        $this->decideApplication->handle(
+        $this->decideApplication->execute(
             $application,
             $this->staff['approver'],
-            $story === 'approved',
-            $story === 'approved' ? null : 'المقر غير مطابق للعنوان المسجل في الطلب.',
+            new DecideApplicationData($story === 'approved', $story === 'approved' ? null : 'المقر غير مطابق للعنوان المسجل في الطلب.'),
         );
     }
 
@@ -440,11 +448,11 @@ class DemoSeeder extends Seeder
      */
     private function tellRecorded(array $details, string $story, Collection $required, CarbonImmutable $start): void
     {
-        $source = $story === 'paper' ? ApplicationSource::PaperFile : ApplicationSource::WalkIn;
+        $source = $story === 'paper' ? ApplicationSourceEnum::PaperFile : ApplicationSourceEnum::WalkIn;
         $recordedBy = $this->staff[$story === 'paper' ? 'admin' : 'officer'];
 
         Date::setTestNow($start);
-        $application = $this->createApplication->handle($details, $source, $recordedBy);
+        $application = $this->createApplication->execute(CreateApplicationData::fromArray($details, $source), $recordedBy);
         $this->uploadAll($application, $required, $start->addMinutes(30));
         $this->review($application, $story === 'paper' ? $required : $required->take(3), $this->staff['officer'], $start->addDays(1)->setTime(11, 0));
     }
@@ -482,7 +490,7 @@ class DemoSeeder extends Seeder
 
         Date::setTestNow($submitted);
 
-        return $this->submitApplication->handle($application);
+        return $this->submitApplication->execute($application);
     }
 
     /**
@@ -492,8 +500,8 @@ class DemoSeeder extends Seeder
      */
     private function upload(Application $application, DocumentType $documentType, array $files): ApplicationDocument
     {
-        $document = $this->uploadFiles->handle($application, $documentType, $files);
-        $this->analyzeDocument->handle($document->fresh(), QueueDocumentAnalysis::fileIds($document));
+        $document = $this->uploadFiles->execute($application, new UploadDocumentFilesData($documentType->id, $files));
+        $this->analyzeDocument->execute($document->fresh(), QueueDocumentAnalysisAction::fileIds($document));
 
         return $document;
     }
@@ -525,7 +533,7 @@ class DemoSeeder extends Seeder
             $document = $application->documents()->where('document_type_id', $documentType->id)->sole();
             $expiresOn = $documentType->name === 'إجازة ممارسة مهنة نقل وتوصيل البريد' && $receiptExpiry ? $receiptExpiry : $at->addYear();
 
-            $this->verifyDocument->handle($application, $document, $officer, $documentType->has_expiry ? $expiresOn->toDateString() : null);
+            $this->verifyDocument->execute($application, $document, $officer, new VerifyDocumentData($documentType->has_expiry ? $expiresOn->toDateString() : null));
         }
 
         return $application;
@@ -536,13 +544,13 @@ class DemoSeeder extends Seeder
      *
      * @param  Collection<int, DocumentType>  $documentTypes
      */
-    private function reviewRejecting(Application $application, Collection $documentTypes, Admin $officer, CarbonImmutable $at, string $rejected, RejectionReason $reason, ?string $note): Application
+    private function reviewRejecting(Application $application, Collection $documentTypes, Admin $officer, CarbonImmutable $at, string $rejected, RejectionReasonEnum $reason, ?string $note): Application
     {
         $this->review($application, $documentTypes->where('name', '!=', $rejected), $officer, $at);
 
         Date::setTestNow($at->addHour());
         $document = $application->documents()->whereRelation('documentType', 'name', $rejected)->sole();
-        $this->rejectDocument->handle($application, $document, $officer, $reason, $note);
+        $this->rejectDocument->execute($application, $document, $officer, new RejectDocumentData($reason, $note));
 
         return $application;
     }
@@ -556,7 +564,7 @@ class DemoSeeder extends Seeder
             'name' => $name,
             'email' => "{$mailbox}@".self::DOMAIN,
             'phone' => $phone ?? sprintf('+96477%08d', 10_000_000 + $number),
-            'password' => self::PASSWORD,
+            'password' => Hash::make(self::PASSWORD),
             'is_active' => true,
         ]);
     }

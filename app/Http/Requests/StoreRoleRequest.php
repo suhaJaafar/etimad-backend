@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\Guard;
+use App\GuardEnum;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -17,9 +17,9 @@ class StoreRoleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255', Rule::unique('roles')->where('guard_name', Guard::Admin->value)],
+            'name' => ['required', 'string', 'max:255', Rule::unique('roles')->where('guard_name', GuardEnum::Admin->value)],
             'permissions' => ['sometimes', 'list'],
-            'permissions.*' => ['string', 'distinct', Rule::exists('permissions', 'name')->where('guard_name', Guard::Admin->value)],
+            'permissions.*' => ['string', 'distinct', Rule::exists('permissions', 'name')->where('guard_name', GuardEnum::Admin->value)],
         ];
     }
 }

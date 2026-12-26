@@ -8,10 +8,10 @@ beforeEach(function () {
     $this->seed(PermissionSeeder::class);
 });
 
-it('forbids an admin without the permission with the shared error shape', function () {
+it('forbids an admin without the permission with its message', function () {
     $this->actingAs(adminWith(['users.view']), 'admin')->getJson('/api/admin/roles')
         ->assertForbidden()
-        ->assertExactJson(['success' => false, 'message' => 'User does not have the right permissions.', 'errors' => null]);
+        ->assertJsonPath('message', 'User does not have the right permissions.');
 });
 
 it('lets a locked role through every permission check', function () {

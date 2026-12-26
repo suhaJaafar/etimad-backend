@@ -2,12 +2,12 @@
 
 namespace Database\Factories;
 
-use App\Enums\DocumentStatus;
-use App\Enums\RejectionReason;
+use App\DocumentStatusEnum;
 use App\Models\Admin;
 use App\Models\Application;
 use App\Models\ApplicationDocument;
 use App\Models\DocumentType;
+use App\RejectionReasonEnum;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -25,7 +25,7 @@ class ApplicationDocumentFactory extends Factory
         return [
             'application_id' => Application::factory(),
             'document_type_id' => DocumentType::factory(),
-            'status' => DocumentStatus::Pending,
+            'status' => DocumentStatusEnum::Pending->value,
         ];
     }
 
@@ -35,7 +35,7 @@ class ApplicationDocumentFactory extends Factory
     public function verified(?string $expiresOn = null): static
     {
         return $this->state(fn (array $attributes) => [
-            'status' => DocumentStatus::Verified,
+            'status' => DocumentStatusEnum::Verified->value,
             'expires_on' => $expiresOn,
             'reviewed_by_admin_id' => Admin::factory(),
             'reviewed_at' => now(),
@@ -45,11 +45,11 @@ class ApplicationDocumentFactory extends Factory
     /**
      * Indicate that the staff rejected it.
      */
-    public function rejected(RejectionReason $reason = RejectionReason::Unclear): static
+    public function rejected(RejectionReasonEnum $reason = RejectionReasonEnum::Unclear): static
     {
         return $this->state(fn (array $attributes) => [
-            'status' => DocumentStatus::Rejected,
-            'rejection_reason' => $reason,
+            'status' => DocumentStatusEnum::Rejected->value,
+            'rejection_reason' => $reason->value,
             'reviewed_by_admin_id' => Admin::factory(),
             'reviewed_at' => now(),
         ]);
@@ -61,7 +61,7 @@ class ApplicationDocumentFactory extends Factory
     public function expired(): static
     {
         return $this->state(fn (array $attributes) => [
-            'status' => DocumentStatus::Expired,
+            'status' => DocumentStatusEnum::Expired->value,
             'expires_on' => now()->subDay()->toDateString(),
         ]);
     }

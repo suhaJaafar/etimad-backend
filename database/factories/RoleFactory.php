@@ -2,7 +2,7 @@
 
 namespace Database\Factories;
 
-use App\Enums\Guard;
+use App\GuardEnum;
 use App\Models\Role;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -20,7 +20,7 @@ class RoleFactory extends Factory
     {
         return [
             'name' => fake()->unique()->words(2, true),
-            'guard_name' => Guard::Admin->value,
+            'guard_name' => GuardEnum::Admin->value,
         ];
     }
 
@@ -40,7 +40,7 @@ class RoleFactory extends Factory
     public function user(): static
     {
         return $this->state(fn (array $attributes) => [
-            'guard_name' => Guard::User->value,
+            'guard_name' => GuardEnum::User->value,
         ]);
     }
 }

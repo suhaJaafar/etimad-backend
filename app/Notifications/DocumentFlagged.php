@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\AnalysisVerdictEnum;
 use App\Models\ApplicationDocument;
 use App\Notifications\Concerns\StoredInApp;
 use Illuminate\Notifications\Notification;
@@ -23,7 +24,7 @@ class DocumentFlagged extends Notification
 
     protected function body(): string
     {
-        return $this->document->analysis_verdict->message();
+        return AnalysisVerdictEnum::from((int) $this->document->analysis_verdict)->message();
     }
 
     /**
@@ -35,7 +36,7 @@ class DocumentFlagged extends Notification
             'type' => 'document_flagged',
             'application_id' => $this->document->application_id,
             'document_id' => $this->document->id,
-            'verdict' => $this->document->analysis_verdict->value,
+            'verdict' => (int) $this->document->analysis_verdict,
         ];
     }
 }

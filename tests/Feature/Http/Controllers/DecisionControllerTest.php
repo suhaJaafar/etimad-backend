@@ -1,7 +1,7 @@
 <?php
 
-use App\Enums\ApplicationStatus;
-use App\Enums\DocumentStatus;
+use App\ApplicationStatusEnum;
+use App\DocumentStatusEnum;
 use App\Models\Application;
 use App\Models\ApplicationDocument;
 use App\Models\DocumentType;
@@ -18,7 +18,7 @@ beforeEach(function () {
 /**
  * An application at this stage whose only required document is verified.
  */
-function inspectedApplication(ApplicationStatus $status = ApplicationStatus::Inspected): Application
+function inspectedApplication(ApplicationStatusEnum $status = ApplicationStatusEnum::Inspected): Application
 {
     $application = Application::factory()->submitted($status)->create();
     ApplicationDocument::factory()->for($application)->verified()->create(['document_type_id' => DocumentType::sole()->id]);
@@ -32,16 +32,16 @@ it('sends an inspected application to the approver', function () {
     $this->actingAs(adminWith(['applications.review']), 'admin')->postJson("/api/admin/applications/{$application->id}/send-for-decision")
         ->assertOk()
         ->assertJsonPath('message', 'Application sent for the decision.')
-        ->assertJsonPath('data.status', ApplicationStatus::AwaitingDecision->value);
+        ->assertJsonPath('data.status', ApplicationStatusEnum::AwaitingDecision->value);
 });
 
 it('sends only an inspected application whose documents are all still verified', function () {
-    $this->actingAs(adminWith(['applications.review']), 'admin')->postJson('/api/admin/applications/'.inspectedApplication(ApplicationStatus::AwaitingInspection)->id.'/send-for-decision')
+    $this->actingAs(adminWith(['applications.review']), 'admin')->postJson('/api/admin/applications/'.inspectedApplication(ApplicationStatusEnum::AwaitingInspection)->id.'/send-for-decision')
         ->assertConflict()
         ->assertJsonPath('message', 'Only an inspected application can be sent for the decision.');
 
     $application = inspectedApplication();
-    $application->documents()->update(['status' => DocumentStatus::Expired]);
+    $application->documents()->update(['status' => DocumentStatusEnum::Expired]);
 
     $this->actingAs(adminWith(['applications.review']), 'admin')->postJson("/api/admin/applications/{$application->id}/send-for-decision")
         ->assertConflict()
@@ -51,12 +51,12 @@ it('sends only an inspected application whose documents are all still verified',
 it('approves the application and tells the applicant', function () {
     Notification::fake();
     $approver = adminWith(['applications.decide']);
-    $application = inspectedApplication(ApplicationStatus::AwaitingDecision);
+    $application = inspectedApplication(ApplicationStatusEnum::AwaitingDecision);
 
     $this->actingAs($approver, 'admin')->postJson("/api/admin/applications/{$application->id}/decision", ['decision' => 'approved'])
         ->assertOk()
         ->assertJsonPath('message', 'Application approved.')
-        ->assertJsonPath('data.status', ApplicationStatus::Approved->value)
+        ->assertJsonPath('data.status', ApplicationStatusEnum::Approved->value)
         ->assertJsonPath('data.decision.approved', true)
         ->assertJsonPath('data.decision.decided_by.id', $approver->id)
         ->assertJsonPath('data.decision.note', null);
@@ -66,7 +66,7 @@ it('approves the application and tells the applicant', function () {
 
 it('rejects the application with the reason, which the applicant reads, and closes it', function () {
     Notification::fake();
-    $application = inspectedApplication(ApplicationStatus::AwaitingDecision);
+    $application = inspectedApplication(ApplicationStatusEnum::AwaitingDecision);
     $decide = fn (array $payload) => $this->actingAs(adminWith(['applications.decide']), 'admin')->postJson("/api/admin/applications/{$application->id}/decision", $payload);
 
     $decide(['decision' => 'rejected'])->assertUnprocessable()->assertJsonValidationErrors(['note' => 'Say why the application is rejected.']);
@@ -75,14 +75,14 @@ it('rejects the application with the reason, which the applicant reads, and clos
     $decide(['decision' => 'rejected', 'note' => 'The office is not at the registered address.'])
         ->assertOk()
         ->assertJsonPath('message', 'Application rejected.')
-        ->assertJsonPath('data.status', ApplicationStatus::Rejected->value);
+        ->assertJsonPath('data.status', ApplicationStatusEnum::Rejected->value);
 
     Notification::assertSentTo($application->user, ApplicationRejected::class, fn (ApplicationRejected $notification) => $notification->toDatabase($application->user)['body'] === "{$application->name} was not approved: The office is not at the registered address.");
 
     $this->actingAs($application->user, 'user')->getJson('/api/user/my/application')
-        ->assertJsonPath('data.decision.approved', false)
-        ->assertJsonPath('data.decision.note', 'The office is not at the registered address.')
-        ->assertJsonMissingPath('data.decision.decided_by');
+        ->assertJsonPath('decision.approved', false)
+        ->assertJsonPath('decision.note', 'The office is not at the registered address.')
+        ->assertJsonMissingPath('decision.decided_by');
     $this->actingAs($application->user, 'user')->postJson('/api/user/my/application/documents', ['document_type_id' => $this->lease->id, 'files' => [scan()]])
         ->assertConflict()
         ->assertJsonPath('message', 'This application was rejected, so its documents can\'t change.');
@@ -98,8 +98,8 @@ it('approves only an application waiting for the decision, with its documents st
         ->assertConflict()
         ->assertJsonPath('message', 'Only an application waiting for the decision can be approved or rejected.');
 
-    $application = inspectedApplication(ApplicationStatus::AwaitingDecision);
-    $application->documents()->update(['status' => DocumentStatus::Rejected]);
+    $application = inspectedApplication(ApplicationStatusEnum::AwaitingDecision);
+    $application->documents()->update(['status' => DocumentStatusEnum::Rejected]);
 
     $this->actingAs($approver, 'admin')->postJson("/api/admin/applications/{$application->id}/decision", ['decision' => 'approved'])
         ->assertConflict()
@@ -113,19 +113,19 @@ it('leaves the sending to the officers and the decision to the approvers', funct
 
     $this->actingAs(adminWith(['applications.decide']), 'admin')->postJson("/api/admin/applications/{$application->id}/send-for-decision")->assertForbidden();
 
-    $application->update(['status' => ApplicationStatus::AwaitingDecision]);
+    $application->update(['status' => ApplicationStatusEnum::AwaitingDecision]);
     $this->actingAs(adminWith(['applications.review']), 'admin')->postJson("/api/admin/applications/{$application->id}/decision", ['decision' => 'approved'])->assertForbidden();
 });
 
 it('keeps the documents of an approved application renewable, but expires none of a rejected one', function () {
     $this->lease->update(['has_expiry' => true]);
-    $approved = inspectedApplication(ApplicationStatus::Approved);
-    $rejected = inspectedApplication(ApplicationStatus::Rejected);
+    $approved = inspectedApplication(ApplicationStatusEnum::Approved);
+    $rejected = inspectedApplication(ApplicationStatusEnum::Rejected);
     ApplicationDocument::query()->update(['expires_on' => now()->subDay()->toDateString()]);
 
     $this->artisan('documents:expire')->assertSuccessful();
 
-    expect($approved->documents()->sole()->status)->toBe(DocumentStatus::Expired)
-        ->and($approved->fresh()->status)->toBe(ApplicationStatus::Approved)
-        ->and($rejected->documents()->sole()->status)->toBe(DocumentStatus::Verified);
+    expect($approved->documents()->sole()->status)->toBe(DocumentStatusEnum::Expired->value)
+        ->and($approved->fresh()->status)->toBe(ApplicationStatusEnum::Approved->value)
+        ->and($rejected->documents()->sole()->status)->toBe(DocumentStatusEnum::Verified->value);
 });

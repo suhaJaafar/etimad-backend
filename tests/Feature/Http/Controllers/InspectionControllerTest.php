@@ -1,6 +1,6 @@
 <?php
 
-use App\Enums\ApplicationStatus;
+use App\ApplicationStatusEnum;
 use App\Models\Application;
 use App\Models\Inspection;
 use App\Models\InspectionPhoto;
@@ -8,6 +8,7 @@ use App\Notifications\InspectionScheduled;
 use App\Services\DocumentFileService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 
@@ -25,7 +26,7 @@ it('schedules the visit of a complete application, read in Baghdad time, and tel
     Notification::fake();
     $officer = adminWith(['inspections.schedule']);
     $inspector = adminWith(['inspections.report']);
-    $application = Application::factory()->submitted(ApplicationStatus::Complete)->create();
+    $application = Application::factory()->submitted(ApplicationStatusEnum::Complete)->create();
 
     $this->actingAs($officer, 'admin')->postJson("/api/admin/applications/{$application->id}/inspection", [
         'inspector_id' => $inspector->id,
@@ -33,29 +34,29 @@ it('schedules the visit of a complete application, read in Baghdad time, and tel
     ])
         ->assertCreated()
         ->assertJsonPath('message', 'Inspection scheduled successfully.')
-        ->assertJsonPath('data.status', ApplicationStatus::AwaitingInspection->value)
+        ->assertJsonPath('data.status', ApplicationStatusEnum::AwaitingInspection->value)
         ->assertJsonPath('data.inspection.inspector.id', $inspector->id)
         ->assertJsonPath('data.inspection.scheduled_by.id', $officer->id)
         ->assertJsonPath('data.inspection.is_reported', false);
 
-    expect(Inspection::sole()->scheduled_at->toDateTimeString())->toBe('2027-03-04 07:00:00')
-        ->and($application->fresh()->status_changed_at->toDateTimeString())->toBe('2027-03-01 08:00:00');
+    expect(Inspection::sole()->scheduled_at)->toBe('2027-03-04 07:00:00')
+        ->and($application->fresh()->status_changed_at)->toBe('2027-03-01 08:00:00');
     Notification::assertSentTo($application->user, InspectionScheduled::class, fn (InspectionScheduled $notification) => str_contains($notification->toDatabase($application->user)['body'], 'on 2027-03-04 at 10:00'));
 });
 
 it('keeps the offset a time is sent with', function () {
-    $application = Application::factory()->submitted(ApplicationStatus::Complete)->create();
+    $application = Application::factory()->submitted(ApplicationStatusEnum::Complete)->create();
 
     $this->actingAs(adminWith(['inspections.schedule']), 'admin')->postJson("/api/admin/applications/{$application->id}/inspection", [
         'inspector_id' => adminWith(['inspections.report'])->id,
         'scheduled_at' => '2027-03-04T10:00:00+00:00',
     ])->assertCreated();
 
-    expect(Inspection::sole()->scheduled_at->toDateTimeString())->toBe('2027-03-04 10:00:00');
+    expect(Inspection::sole()->scheduled_at)->toBe('2027-03-04 10:00:00');
 });
 
 it('refuses a visit in the past, or by someone who can\'t inspect', function (callable $payload, array $errors) {
-    $application = Application::factory()->submitted(ApplicationStatus::Complete)->create();
+    $application = Application::factory()->submitted(ApplicationStatusEnum::Complete)->create();
 
     $this->actingAs(adminWith(['inspections.schedule']), 'admin')->postJson("/api/admin/applications/{$application->id}/inspection", $payload())
         ->assertUnprocessable()
@@ -68,7 +69,7 @@ it('refuses a visit in the past, or by someone who can\'t inspect', function (ca
     'a deactivated inspector' => [fn () => ['inspector_id' => tap(adminWith(['inspections.report']))->update(['is_active' => false])->id, 'scheduled_at' => '2027-03-04 10:00'], ['inspector_id']],
 ]);
 
-it('schedules only a complete application, once', function (ApplicationStatus $status) {
+it('schedules only a complete application, once', function (ApplicationStatusEnum $status) {
     $application = Application::factory()->submitted($status)->create();
 
     $this->actingAs(adminWith(['inspections.schedule']), 'admin')->postJson("/api/admin/applications/{$application->id}/inspection", [
@@ -77,7 +78,7 @@ it('schedules only a complete application, once', function (ApplicationStatus $s
     ])
         ->assertConflict()
         ->assertJsonPath('message', 'Only a complete application can be scheduled for an inspection.');
-})->with([ApplicationStatus::UnderReview, ApplicationStatus::Incomplete, ApplicationStatus::AwaitingInspection]);
+})->with([ApplicationStatusEnum::UnderReview, ApplicationStatusEnum::Incomplete, ApplicationStatusEnum::AwaitingInspection]);
 
 it('moves the visit and tells the applicant, or gives it to another inspector quietly', function () {
     Notification::fake();
@@ -89,7 +90,7 @@ it('moves the visit and tells the applicant, or gives it to another inspector qu
     Notification::assertNothingSent();
 
     $reschedule(['scheduled_at' => '2027-03-06 12:30'])->assertOk()->assertJsonPath('message', 'Inspection updated successfully.');
-    expect($inspection->fresh()->scheduled_at->toDateTimeString())->toBe('2027-03-06 09:30:00');
+    expect($inspection->fresh()->scheduled_at)->toBe('2027-03-06 09:30:00');
     Notification::assertSentTo($inspection->application->user, InspectionScheduled::class);
 
     $reschedule([])->assertUnprocessable()->assertJsonValidationErrors(['scheduled_at' => 'Enter a new time or choose another inspector.']);
@@ -177,7 +178,7 @@ it('files the report with the photos, after which the visit can\'t change', func
     $report()
         ->assertOk()
         ->assertJsonPath('message', 'Inspection report filed.')
-        ->assertJsonPath('data.status', ApplicationStatus::Inspected->value)
+        ->assertJsonPath('data.status', ApplicationStatusEnum::Inspected->value)
         ->assertJsonPath('data.inspection.recommended', false)
         ->assertJsonPath('data.inspection.notes', 'No sign at the door.')
         ->assertJsonPath('data.inspection.is_reported', true);
@@ -187,7 +188,7 @@ it('files the report with the photos, after which the visit can\'t change', func
 });
 
 it('answers 404 for an application without an inspection', function () {
-    $application = Application::factory()->submitted(ApplicationStatus::Complete)->create();
+    $application = Application::factory()->submitted(ApplicationStatusEnum::Complete)->create();
 
     $this->actingAs(adminWith(['inspections.report']), 'admin')->postJson("/api/admin/applications/{$application->id}/inspection/report", ['recommended' => true])
         ->assertNotFound()
@@ -236,12 +237,12 @@ it('shows the applicant when the visit is, but nothing of the report', function 
 
     $this->actingAs($inspection->application->user, 'user')->getJson('/api/user/my/application')
         ->assertOk()
-        ->assertJsonPath('data.inspection.scheduled_at', $inspection->scheduled_at->toJSON())
-        ->assertJsonPath('data.inspection.is_reported', true)
-        ->assertJsonMissingPath('data.inspection.recommended')
-        ->assertJsonMissingPath('data.inspection.notes')
-        ->assertJsonMissingPath('data.inspection.photos')
-        ->assertJsonMissingPath('data.inspection.inspector')
-        ->assertJsonMissingPath('data.late')
-        ->assertJsonMissingPath('data.problems');
+        ->assertJsonPath('inspection.scheduled_at', Date::parse($inspection->scheduled_at)->toJSON())
+        ->assertJsonPath('inspection.is_reported', true)
+        ->assertJsonMissingPath('inspection.recommended')
+        ->assertJsonMissingPath('inspection.notes')
+        ->assertJsonMissingPath('inspection.photos')
+        ->assertJsonMissingPath('inspection.inspector')
+        ->assertJsonMissingPath('late')
+        ->assertJsonMissingPath('problems');
 });

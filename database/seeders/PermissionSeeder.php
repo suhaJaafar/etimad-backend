@@ -2,7 +2,7 @@
 
 namespace Database\Seeders;
 
-use App\Enums\Guard;
+use App\GuardEnum;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
@@ -32,7 +32,7 @@ class PermissionSeeder extends Seeder
      */
     public function run(): void
     {
-        foreach (Guard::cases() as $guard) {
+        foreach (GuardEnum::cases() as $guard) {
             foreach (self::namesFor($guard, '*') as $name) {
                 Permission::firstOrCreate(['name' => $name, 'guard_name' => $guard->value]);
             }
@@ -48,7 +48,7 @@ class PermissionSeeder extends Seeder
      * @param  array<string, list<string>>|string  $grants
      * @return list<string>
      */
-    public static function namesFor(Guard $guard, array|string $grants): array
+    public static function namesFor(GuardEnum $guard, array|string $grants): array
     {
         $names = [];
 

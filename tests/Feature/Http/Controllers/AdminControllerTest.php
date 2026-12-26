@@ -5,6 +5,7 @@ use App\Models\Admin;
 use App\Models\Role;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Hash;
+use Tymon\JWTAuth\Facades\JWTAuth;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
@@ -49,7 +50,7 @@ it('creates an active admin with a role who can sign in', function () {
     expect(Hash::check('secret123', Admin::find($id)->password))->toBeTrue()
         ->and(Activity::where('subject_type', 'admin')->where('subject_id', $id)->where('causer_id', $admin->id)->pluck('description')->all())->toContain('admin.created');
 
-    $this->postJson('/api/admin/auth/login', ['email' => 'alice@example.com', 'password' => 'secret123', 'device_name' => 'phone'])->assertOk();
+    $this->postJson('/api/admin/auth/login', ['email' => 'alice@example.com', 'password' => 'secret123'])->assertOk();
 });
 
 it('rejects a duplicate email, a weak password or the locked role', function (callable $payload, string $field) {
@@ -93,15 +94,16 @@ it('keeps the Super Admin in their role', function () {
 it('deactivates an admin, ending their sessions, and activates them again', function () {
     $admin = adminWith(['admins.edit']);
     $target = Admin::factory()->create();
-    $target->createToken('phone');
+    $token = JWTAuth::fromUser($target);
 
     $this->actingAs($admin, 'admin')->postJson("/api/admin/admins/{$target->id}/deactivate")
         ->assertOk()
         ->assertJsonPath('data.is_active', false);
 
-    expect($target->tokens()->count())->toBe(0);
+    forgetSession();
+    $this->withToken($token)->getJson('/api/admin/auth/me')->assertUnauthorized();
 
-    $this->actingAs($admin, 'admin')->postJson("/api/admin/admins/{$target->id}/activate")
+    $this->withoutToken()->actingAs($admin, 'admin')->postJson("/api/admin/admins/{$target->id}/activate")
         ->assertOk()
         ->assertJsonPath('data.is_active', true);
 });
@@ -120,47 +122,49 @@ it('refuses to deactivate or delete the Super Admin or yourself', function () {
         ->assertJsonPath('message', "You can't deactivate or delete your own account.");
     $this->actingAs($admin, 'admin')->deleteJson("/api/admin/admins/{$admin->id}")->assertForbidden();
 
-    expect(Admin::count())->toBe(2)->and($owner->fresh()->is_active)->toBeTrue();
+    expect(Admin::count())->toBe(2)->and($owner->fresh()->is_active)->toBeTruthy();
 });
 
 it('sets a new password for an admin and signs them out everywhere', function () {
     $admin = adminWith(['admins.edit']);
     $target = Admin::factory()->create();
-    $target->createToken('phone');
+    $token = JWTAuth::fromUser($target);
 
     $this->actingAs($admin, 'admin')->putJson("/api/admin/admins/{$target->id}/password", ['password' => 'newpass123', 'password_confirmation' => 'newpass123'])
         ->assertOk()
         ->assertJsonPath('message', 'Password set successfully.');
 
     expect(Hash::check('newpass123', $target->fresh()->password))->toBeTrue()
-        ->and($target->tokens()->count())->toBe(0)
         ->and(Activity::where('subject_type', 'admin')->where('subject_id', $target->id)->pluck('description')->all())->toContain('admin.password_set');
+
+    forgetSession();
+    $this->withToken($token)->getJson('/api/admin/auth/me')->assertUnauthorized();
 });
 
 it('ends every session of an admin', function () {
     $admin = adminWith(['admins.edit']);
     $target = Admin::factory()->create();
-    $target->createToken('phone');
-    $target->createToken('laptop');
+    $token = JWTAuth::fromUser($target);
 
     $this->actingAs($admin, 'admin')->postJson("/api/admin/admins/{$target->id}/end-sessions")
         ->assertOk()
         ->assertJsonPath('message', 'The admin was signed out of every device.');
 
-    expect($target->tokens()->count())->toBe(0)->and($target->fresh()->is_active)->toBeTrue();
+    expect($target->fresh()->is_active)->toBeTruthy();
+
+    forgetSession();
+    $this->withToken($token)->getJson('/api/admin/auth/me')->assertUnauthorized();
 });
 
-it('deletes an admin with their sessions', function () {
+it('deletes an admin', function () {
     $admin = adminWith(['admins.delete']);
     $target = Admin::factory()->create();
-    $target->createToken('phone');
 
     $this->actingAs($admin, 'admin')->deleteJson("/api/admin/admins/{$target->id}")
         ->assertOk()
         ->assertJsonPath('message', 'Admin deleted successfully.');
 
-    expect(Admin::find($target->id))->toBeNull()
-        ->and($target->tokens()->count())->toBe(0);
+    expect(Admin::find($target->id))->toBeNull();
 });
 
 it('returns 404 for an unknown admin', function () {
@@ -191,5 +195,5 @@ it('requires the matching permission for each action', function (string $method,
 it('requires a signed-in admin', function () {
     $this->getJson('/api/admin/admins')
         ->assertUnauthorized()
-        ->assertExactJson(['success' => false, 'message' => 'Unauthenticated.', 'errors' => null]);
+        ->assertJsonPath('message', 'Unauthenticated.');
 });

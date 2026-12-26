@@ -2,7 +2,7 @@
 
 The schema as defined by the migrations in `database/migrations`, in two layers: who signs in and what they may do, and the applications with their documents.
 
-Framework tables (`cache`, `jobs`, `sessions`, `password_reset_tokens`, `admin_password_reset_tokens`, `personal_access_tokens`) are left out.
+Framework tables (`cache`, `jobs`, `sessions`, `password_reset_tokens`, `admin_password_reset_tokens`) are left out.
 
 ## Accounts and access
 
@@ -20,6 +20,7 @@ erDiagram
         string email UK
         string password
         boolean is_active
+        timestamp tokens_invalidated_at "older sign-ins are refused"
     }
     USERS {
         bigint id PK
@@ -28,6 +29,7 @@ erDiagram
         string phone UK "+9647..."
         string password
         boolean is_active
+        timestamp tokens_invalidated_at "older sign-ins are refused"
     }
     ROLES {
         bigint id PK
@@ -160,27 +162,27 @@ erDiagram
 
 | Rule | Where |
 | --- | --- |
-| Up to complete, the status follows the documents: incomplete while a required document is missing, rejected or expired; under review while one is pending; complete once every one is verified. It is stored, so lists filter and count by it, and worked out again whenever a document, the application's type or the catalogue changes | `Checklist`, `RefreshApplicationStatus` |
-| From complete, the staff move the status: an inspection is scheduled (5), its report filed (6), the file sent for the decision (7), approved (8) or rejected (9). A document that changes then doesn't move the status; it shows as a problem, and sending or approving waits until every required document is verified again | `ApplicationStatus::followsDocuments()`, `ScheduleInspection`, `FileInspectionReport`, `SendForDecision`, `DecideApplication` |
+| Up to complete, the status follows the documents: incomplete while a required document is missing, rejected or expired; under review while one is pending; complete once every one is verified. It is stored, so lists filter and count by it, and worked out again whenever a document, the application's type or the catalogue changes | `Checklist`, `RefreshApplicationStatusAction` |
+| From complete, the staff move the status: an inspection is scheduled (5), its report filed (6), the file sent for the decision (7), approved (8) or rejected (9). A document that changes then doesn't move the status; it shows as a problem, and sending or approving waits until every required document is verified again | `ApplicationStatusEnum::followsDocuments()`, `ScheduleInspectionAction`, `FileInspectionReportAction`, `SendForDecisionAction`, `DecideApplicationAction` |
 | Every status change stamps `status_changed_at`, which the late flags measure from | `Application::status()` |
-| One inspection per application, by one inspector; the report needs at least one photo and `recommended`, holds up to `ETIMAD_INSPECTION_MAX_PHOTOS` photos, and nothing about the visit changes once it is filed | unique index, `EnsureCanReport`, `UploadInspectionPhotos` |
-| A rejected application is closed: its documents can't change and don't expire | `ApplicationStatus::isClosed()`, `UploadDocumentFiles`, `ExpireDocuments` |
-| The automatic check only advises: it never changes a document's or an application's status. Every upload or file removal starts it again on the queue, and a result for files that changed meanwhile is dropped | `QueueDocumentAnalysis`, `AnalyzeDocument`, `AnalyzeDocumentFiles` |
-| Late and problem are worked out, not stored: each rule is a query for the counts and filters and a check for one application's badges, kept side by side so they agree | `LateReason`, `Problem` |
-| A draft keeps its status until the applicant submits it; an application the staff record is submitted at once | `CreateApplication`, `SubmitApplication` |
+| One inspection per application, by one inspector; the report needs at least one photo and `recommended`, holds up to `ETIMAD_INSPECTION_MAX_PHOTOS` photos, and nothing about the visit changes once it is filed | unique index, `EnsureCanReportAction`, `UploadInspectionPhotosAction` |
+| A rejected application is closed: its documents can't change and don't expire | `ApplicationStatusEnum::isClosed()`, `UploadDocumentFilesAction`, `ExpireDocumentsAction` |
+| The automatic check only advises: it never changes a document's or an application's status. Every upload or file removal starts it again on the queue, and a result for files that changed meanwhile is dropped | `QueueDocumentAnalysisAction`, `AnalyzeDocumentAction`, `AnalyzeDocumentFiles` |
+| Late and problem are worked out, not stored: each rule is a query for the counts and filters and a check for one application's badges, kept side by side so they agree | `LateReasonEnum`, `ProblemEnum` |
+| A draft keeps its status until the applicant submits it; an application the staff record is submitted at once | `CreateApplicationAction`, `SubmitApplicationAction` |
 | One document per type per application; its files are its pages and sides, up to 10 | unique index, `ApplicationDocument::MAX_FILES` |
-| A verified document is locked; a rejected or expired one is replaced by the next upload, which waits for review again | `UploadDocumentFiles`, `DocumentStatus::canTransitionTo()` |
-| A document is valid through its `expires_on`; `documents:expire` (daily) expires the ones past it | `ExpireDocuments` |
-| The catalogue decides what each application is asked for: `applies_to`, `is_required` and `is_active`. A type with uploads can't be deleted, only deactivated | `DocumentType`, `DeleteDocumentType` |
+| A verified document is locked; a rejected or expired one is replaced by the next upload, which waits for review again | `UploadDocumentFilesAction`, `DocumentStatusEnum::canTransitionTo()` |
+| A document is valid through its `expires_on`; `documents:expire` (daily) expires the ones past it | `ExpireDocumentsAction` |
+| The catalogue decides what each application is asked for: `applies_to`, `is_required` and `is_active`. A type with uploads can't be deleted, only deactivated | `DocumentType`, `DeleteDocumentTypeAction` |
 | An account follows at most one application; deleting the account keeps the application, without the account | `applications.user_id` (unique, null on delete) |
 | Files live on the private `local` disk under `applications/{application}/{document}/`, inspection photos under `applications/{application}/inspection/`; they are reached only through signed URLs valid for 30 minutes | `DocumentFileService` |
-| Deleting an application deletes its documents, its inspection, their files on the disk, and their rows | `DeleteApplication`, cascades |
+| Deleting an application deletes its documents, its inspection, their files on the disk, and their rows | `DeleteApplicationAction`, cascades |
 | `search_key` holds the name and owner normalized by `ArabicText` (hamza forms, ta marbuta, the article), so a search finds any spelling | `Application::name()`, `Application::search()` |
-| Status, type, source and reason columns are `unsignedTinyInteger` backed by the int enums in `app/Enums` | `ApplicationStatus`, `ApplicantType`, `ApplicationSource`, `DocumentStatus`, `RejectionReason`, `AnalysisStatus`, `AnalysisVerdict` |
+| Status, type, source and reason columns are `unsignedTinyInteger` backed by the int enums in `app/` | `ApplicationStatusEnum`, `ApplicantTypeEnum`, `ApplicationSourceEnum`, `DocumentStatusEnum`, `RejectionReasonEnum`, `AnalysisStatusEnum`, `AnalysisVerdictEnum` |
 
 ## Inspect the live database
 
 ```bash
-php artisan model:show Application   # columns, casts and relations of a model
+php artisan model:show Application   # columns and relations of a model
 php artisan db:table applications    # columns, indexes and foreign keys of a table
 ```

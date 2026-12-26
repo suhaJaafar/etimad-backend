@@ -2,15 +2,11 @@
 
 namespace App\Models;
 
-use App\Enums\ApplicantType;
+use App\ApplicantTypeEnum;
 use App\Models\Concerns\Auditable;
-use Database\Factories\DocumentTypeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\Scope;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A document applications ask for, such as the lease contract. Applies to companies, offices or both (applies_to null).
@@ -19,14 +15,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['name', 'description', 'applies_to', 'is_required', 'has_expiry', 'sort_order', 'is_active'])]
 class DocumentType extends Model
 {
-    /** @use HasFactory<DocumentTypeFactory> */
     use Auditable, HasFactory;
 
-    /**
-     * The model's default values for attributes.
-     *
-     * @var array<string, mixed>
-     */
     protected $attributes = [
         'is_required' => true,
         'has_expiry' => false,
@@ -34,82 +24,55 @@ class DocumentType extends Model
         'is_active' => true,
     ];
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
-    protected function casts(): array
-    {
-        return [
-            'applies_to' => ApplicantType::class,
-            'is_required' => 'boolean',
-            'has_expiry' => 'boolean',
-            'sort_order' => 'integer',
-            'is_active' => 'boolean',
-        ];
-    }
-
-    /**
-     * The documents uploaded as this type.
-     *
-     * @return HasMany<ApplicationDocument, $this>
-     */
-    public function documents(): HasMany
+    public function documents()
     {
         return $this->hasMany(ApplicationDocument::class);
     }
 
-    /**
-     * Limit the query to the types applications are asked for.
-     */
-    #[Scope]
-    protected function active(Builder $query): void
+    public function scopeActive($query)
     {
-        $query->where('is_active', true);
+        return $query->where('is_active', true);
+    }
+
+    public function scopeForApplicant($query, $type = null)
+    {
+        if (! $type) {
+            return $query;
+        }
+
+        $value = $type instanceof ApplicantTypeEnum ? $type->value : (int) $type;
+
+        return $query->where(fn ($match) => $match->whereNull('applies_to')->orWhere('applies_to', $value));
+    }
+
+    public function scopeOrdered($query)
+    {
+        return $query->orderBy('sort_order')->orderBy('id');
     }
 
     /**
-     * Limit the query to the types that apply to companies or to offices.
+     * Whether applications of this type (an enum or its value) are asked for it.
      */
-    #[Scope]
-    protected function forApplicant(Builder $query, ApplicantType $type): void
+    public function isAskedOf($type)
     {
-        $query->where(fn (Builder $match) => $match->whereNull('applies_to')->orWhere('applies_to', $type));
-    }
+        $value = $type instanceof ApplicantTypeEnum ? $type->value : (int) $type;
 
-    /**
-     * Put the query in display order.
-     */
-    #[Scope]
-    protected function ordered(Builder $query): void
-    {
-        $query->orderBy('sort_order')->orderBy('id');
-    }
-
-    /**
-     * Whether applications of this type are asked for it.
-     */
-    public function isAskedOf(ApplicantType $type): bool
-    {
-        return $this->is_active && ($this->applies_to === null || $this->applies_to === $type);
+        return (bool) $this->is_active && ($this->applies_to === null || (int) $this->applies_to === $value);
     }
 
     /**
      * Whether applications of this type can't be complete without it.
      */
-    public function isRequiredFor(ApplicantType $type): bool
+    public function isRequiredFor($type)
     {
-        return $this->is_required && $this->isAskedOf($type);
+        return (bool) $this->is_required && $this->isAskedOf($type);
     }
 
     /**
      * The applicant types that can't be complete without it.
-     *
-     * @return list<ApplicantType>
      */
-    public function requiredFor(): array
+    public function requiredFor()
     {
-        return array_values(array_filter(ApplicantType::cases(), fn (ApplicantType $type) => $this->isRequiredFor($type)));
+        return array_values(array_filter(ApplicantTypeEnum::cases(), fn (ApplicantTypeEnum $type) => $this->isRequiredFor($type)));
     }
 }

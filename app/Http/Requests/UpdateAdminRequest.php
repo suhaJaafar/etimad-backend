@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\Guard;
+use App\GuardEnum;
 use App\Models\Admin;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -27,7 +27,7 @@ class UpdateAdminRequest extends FormRequest
                 'integer',
                 $admin?->isOwner()
                     ? 'prohibited'
-                    : Rule::exists('roles', 'id')->where('guard_name', Guard::Admin->value)->where('is_locked', false),
+                    : Rule::exists('roles', 'id')->where('guard_name', GuardEnum::Admin->value)->where('is_locked', false),
             ],
         ];
     }

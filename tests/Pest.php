@@ -1,6 +1,6 @@
 <?php
 
-use App\Enums\ApplicantType;
+use App\ApplicantTypeEnum;
 use App\Models\Admin;
 use App\Models\ApplicationDocument;
 use App\Models\Governorate;
@@ -14,6 +14,16 @@ use Tests\TestCase;
 pest()->extend(TestCase::class)
     ->use(LazilyRefreshDatabase::class)
     ->in('Feature');
+
+/**
+ * Start the next request without the authentication state of the previous one: the guards and the JWT the parser
+ * cached. In the app every request starts this way; in a test they share the container.
+ */
+function forgetSession(): void
+{
+    app('auth')->forgetGuards();
+    app('tymon.jwt')->unsetToken();
+}
 
 /**
  * An admin whose role grants the given admin permissions.
@@ -36,7 +46,7 @@ function adminWith(array $permissions = [], bool $locked = false): Admin
 function applicationDetails(array $overrides = []): array
 {
     return [
-        'type' => ApplicantType::Company->value,
+        'type' => ApplicantTypeEnum::Company->value,
         'name' => 'شركة الأمين للنقل والتوصيل',
         'owner_name' => 'علي حسين كاظم',
         'phone' => '0770 123 4567',

@@ -2,21 +2,22 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Domain\Applications\Queries\FindApplication;
-use App\Domain\Documents\Actions\QueueDocumentAnalysis;
-use App\Domain\Documents\Actions\RejectDocument;
-use App\Domain\Documents\Actions\RemoveDocumentFile;
-use App\Domain\Documents\Actions\UploadDocumentFiles;
-use App\Domain\Documents\Actions\VerifyDocument;
-use App\Domain\Documents\Queries\FindApplicationDocument;
-use App\Domain\Documents\Queries\FindDocumentFile;
-use App\Enums\RejectionReason;
 use App\Http\Controllers\Controller;
+use App\Http\Modules\Applications\Queries\FindApplicationByIdQuery;
+use App\Http\Modules\Documents\Actions\QueueDocumentAnalysisAction;
+use App\Http\Modules\Documents\Actions\RejectDocumentAction;
+use App\Http\Modules\Documents\Actions\RemoveDocumentFileAction;
+use App\Http\Modules\Documents\Actions\UploadDocumentFilesAction;
+use App\Http\Modules\Documents\Actions\VerifyDocumentAction;
+use App\Http\Modules\Documents\DTOs\RejectDocumentData;
+use App\Http\Modules\Documents\DTOs\UploadDocumentFilesData;
+use App\Http\Modules\Documents\DTOs\VerifyDocumentData;
+use App\Http\Modules\Documents\Queries\FindApplicationDocumentByIdQuery;
+use App\Http\Modules\Documents\Queries\FindDocumentFileByIdQuery;
 use App\Http\Requests\RejectDocumentRequest;
 use App\Http\Requests\UploadDocumentFilesRequest;
 use App\Http\Requests\VerifyDocumentRequest;
-use App\Models\DocumentType;
-use Illuminate\Http\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The documents of an application, for the staff: uploading on the applicant's behalf (a scan of the paper they
@@ -24,59 +25,63 @@ use Illuminate\Http\JsonResponse;
  */
 class ApplicationDocumentController extends Controller
 {
-    public function __construct()
-    {
+    public function __construct(
+        private readonly FindApplicationByIdQuery $findApplicationByIdQuery,
+        private readonly FindApplicationDocumentByIdQuery $findApplicationDocumentByIdQuery,
+        private readonly FindDocumentFileByIdQuery $findDocumentFileByIdQuery,
+        private readonly UploadDocumentFilesAction $uploadDocumentFilesAction,
+        private readonly RemoveDocumentFileAction $removeDocumentFileAction,
+        private readonly VerifyDocumentAction $verifyDocumentAction,
+        private readonly RejectDocumentAction $rejectDocumentAction,
+        private readonly QueueDocumentAnalysisAction $queueDocumentAnalysisAction,
+    ) {
         $this->middleware('permission:applications.edit')->only(['store', 'destroyFile']);
         $this->middleware('permission:applications.review')->only(['verify', 'reject', 'analyze']);
     }
 
-    public function store(UploadDocumentFilesRequest $request, string $id, FindApplication $findApplication, UploadDocumentFiles $uploadFiles): JsonResponse
+    public function store(UploadDocumentFilesRequest $request, int $id)
     {
-        $application = $findApplication->handle($id);
-        $uploadFiles->handle($application, DocumentType::findOrFail($request->validated('document_type_id')), $request->file('files'));
+        $application = $this->findApplicationByIdQuery->execute($id);
+        $this->uploadDocumentFilesAction->execute($application, UploadDocumentFilesData::fromArray($request->validated()));
 
-        return $this->success(ApplicationController::details($application), __('Document uploaded successfully.'), 201);
+        return response()->json(['message' => __('Document uploaded successfully.'), 'data' => ApplicationController::details($application)], Response::HTTP_CREATED);
     }
 
-    public function destroyFile(string $id, string $documentId, string $fileId, FindApplication $findApplication, FindApplicationDocument $findDocument, FindDocumentFile $findFile, RemoveDocumentFile $removeFile): JsonResponse
+    public function destroyFile(int $id, int $documentId, int $fileId)
     {
-        $application = $findApplication->handle($id);
-        $document = $findDocument->handle($application, $documentId);
-        $removeFile->handle($application, $document, $findFile->handle($document, $fileId));
+        $application = $this->findApplicationByIdQuery->execute($id);
+        $document = $this->findApplicationDocumentByIdQuery->execute($application, $documentId);
+        $this->removeDocumentFileAction->execute($application, $document, $this->findDocumentFileByIdQuery->execute($document, $fileId));
 
-        return $this->success(ApplicationController::details($application), __('File removed successfully.'));
+        return response()->json(['message' => __('File removed successfully.'), 'data' => ApplicationController::details($application)]);
     }
 
-    public function verify(VerifyDocumentRequest $request, string $id, string $documentId, FindApplication $findApplication, FindApplicationDocument $findDocument, VerifyDocument $verifyDocument): JsonResponse
+    public function verify(VerifyDocumentRequest $request, int $id, int $documentId)
     {
-        $application = $findApplication->handle($id);
-        $verifyDocument->handle($application, $findDocument->handle($application, $documentId), $request->user(), $request->validated('expires_on'));
+        $application = $this->findApplicationByIdQuery->execute($id);
+        $document = $this->findApplicationDocumentByIdQuery->execute($application, $documentId);
+        $this->verifyDocumentAction->execute($application, $document, $request->user(), VerifyDocumentData::fromArray($request->validated()));
 
-        return $this->success(ApplicationController::details($application), __('Document verified.'));
+        return response()->json(['message' => __('Document verified.'), 'data' => ApplicationController::details($application)]);
     }
 
-    public function reject(RejectDocumentRequest $request, string $id, string $documentId, FindApplication $findApplication, FindApplicationDocument $findDocument, RejectDocument $rejectDocument): JsonResponse
+    public function reject(RejectDocumentRequest $request, int $id, int $documentId)
     {
-        $application = $findApplication->handle($id);
-        $rejectDocument->handle(
-            $application,
-            $findDocument->handle($application, $documentId),
-            $request->user(),
-            RejectionReason::from((int) $request->validated('reason')),
-            $request->validated('note'),
-        );
+        $application = $this->findApplicationByIdQuery->execute($id);
+        $document = $this->findApplicationDocumentByIdQuery->execute($application, $documentId);
+        $this->rejectDocumentAction->execute($application, $document, $request->user(), RejectDocumentData::fromArray($request->validated()));
 
-        return $this->success(ApplicationController::details($application), __('Document rejected.'));
+        return response()->json(['message' => __('Document rejected.'), 'data' => ApplicationController::details($application)]);
     }
 
     /**
      * Check the document's files again, such as after a check failed or the model changed. The result follows in the background.
      */
-    public function analyze(string $id, string $documentId, FindApplication $findApplication, FindApplicationDocument $findDocument, QueueDocumentAnalysis $queueAnalysis): JsonResponse
+    public function analyze(int $id, int $documentId)
     {
-        $application = $findApplication->handle($id);
-        $queueAnalysis->handle($findDocument->handle($application, $documentId));
+        $application = $this->findApplicationByIdQuery->execute($id);
+        $this->queueDocumentAnalysisAction->execute($this->findApplicationDocumentByIdQuery->execute($application, $documentId));
 
-        return $this->success(ApplicationController::details($application), __('The document will be checked again.'), 202);
+        return response()->json(['message' => __('The document will be checked again.'), 'data' => ApplicationController::details($application)], Response::HTTP_ACCEPTED);
     }
 }

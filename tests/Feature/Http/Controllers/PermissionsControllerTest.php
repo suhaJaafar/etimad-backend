@@ -1,6 +1,6 @@
 <?php
 
-use App\Enums\Guard;
+use App\GuardEnum;
 use Database\Seeders\PermissionSeeder;
 
 beforeEach(function () {
@@ -12,7 +12,7 @@ it('lists the whole admin permission catalog to an admin who can view roles', fu
 
     $this->actingAs($admin, 'admin')->getJson('/api/admin/permissions')
         ->assertOk()
-        ->assertJsonPath('data', PermissionSeeder::namesFor(Guard::Admin, '*'));
+        ->assertJsonPath('data', PermissionSeeder::namesFor(GuardEnum::Admin, '*'));
 
     $this->actingAs(adminWith(), 'admin')->getJson('/api/admin/permissions')->assertForbidden();
 });
@@ -30,5 +30,5 @@ it('lists every permission to the holder of a locked role', function () {
 
     $this->actingAs($owner, 'admin')->getJson('/api/admin/me/permissions')
         ->assertOk()
-        ->assertJsonPath('data', PermissionSeeder::namesFor(Guard::Admin, '*'));
+        ->assertJsonPath('data', PermissionSeeder::namesFor(GuardEnum::Admin, '*'));
 });

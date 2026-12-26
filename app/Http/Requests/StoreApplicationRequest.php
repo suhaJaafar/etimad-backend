@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\ApplicationSource;
+use App\ApplicationSourceEnum;
 use App\Http\Requests\Concerns\HasApplicationRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -22,7 +22,7 @@ class StoreApplicationRequest extends FormRequest
     {
         return [
             ...$this->applicationRules('required'),
-            'source' => ['required', Rule::enum(ApplicationSource::class)->except(ApplicationSource::Portal)],
+            'source' => ['required', Rule::enum(ApplicationSourceEnum::class)->except(ApplicationSourceEnum::Portal)],
             'user_id' => ['nullable', 'integer', Rule::exists('users', 'id'), Rule::unique('applications', 'user_id')],
         ];
     }

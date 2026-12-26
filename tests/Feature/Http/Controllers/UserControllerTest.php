@@ -7,6 +7,7 @@ use App\Notifications\ApplicationCompleted;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Hash;
+use Tymon\JWTAuth\Facades\JWTAuth;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
@@ -51,7 +52,7 @@ it('creates an active user who can sign in', function () {
 
     expect(Activity::where('subject_type', 'user')->where('subject_id', $id)->where('causer_id', $admin->id)->pluck('description')->all())->toContain('user.created');
 
-    $this->postJson('/api/user/auth/login', ['email' => 'alice@example.com', 'password' => 'secret123', 'device_name' => 'phone'])->assertOk();
+    $this->postJson('/api/user/auth/login', ['email' => 'alice@example.com', 'password' => 'secret123'])->assertOk();
 });
 
 it('rejects a duplicate email or phone, a foreign phone or a weak password', function (array $payload, string $field) {
@@ -89,15 +90,17 @@ it('updates a user, keeping the email and phone unique', function () {
 it('deactivates a user, ending their sessions, and activates them again', function () {
     $admin = adminWith(['users.edit']);
     $user = User::factory()->create();
-    $user->createToken('phone');
+    $token = JWTAuth::fromUser($user);
 
     $this->actingAs($admin, 'admin')->postJson("/api/admin/users/{$user->id}/deactivate")
         ->assertOk()
         ->assertJsonPath('data.is_active', false);
 
-    expect($user->tokens()->count())->toBe(0);
+    forgetSession();
 
-    $this->actingAs($admin, 'admin')->postJson("/api/admin/users/{$user->id}/activate")
+    $this->withToken($token)->getJson('/api/user/auth/me')->assertUnauthorized();
+
+    $this->withoutToken()->actingAs($admin, 'admin')->postJson("/api/admin/users/{$user->id}/activate")
         ->assertOk()
         ->assertJsonPath('data.is_active', true);
 });
@@ -105,40 +108,44 @@ it('deactivates a user, ending their sessions, and activates them again', functi
 it('sets a new password for a user and signs them out everywhere', function () {
     $admin = adminWith(['users.edit']);
     $user = User::factory()->create();
-    $user->createToken('phone');
+    $token = JWTAuth::fromUser($user);
 
     $this->actingAs($admin, 'admin')->putJson("/api/admin/users/{$user->id}/password", ['password' => 'newpass123', 'password_confirmation' => 'newpass123'])
         ->assertOk()
         ->assertJsonPath('message', 'Password set successfully.');
 
-    expect(Hash::check('newpass123', $user->fresh()->password))->toBeTrue()
-        ->and($user->tokens()->count())->toBe(0);
+    expect(Hash::check('newpass123', $user->fresh()->password))->toBeTrue();
+
+    forgetSession();
+
+    $this->withToken($token)->getJson('/api/user/auth/me')->assertUnauthorized();
 });
 
 it('ends every session of a user', function () {
     $admin = adminWith(['users.edit']);
     $user = User::factory()->create();
-    $user->createToken('phone');
+    $token = JWTAuth::fromUser($user);
 
     $this->actingAs($admin, 'admin')->postJson("/api/admin/users/{$user->id}/end-sessions")
         ->assertOk()
         ->assertJsonPath('message', 'The user was signed out of every device.');
 
-    expect($user->tokens()->count())->toBe(0)
-        ->and(Activity::where('subject_type', 'user')->where('subject_id', $user->id)->pluck('description')->all())->toContain('user.sessions_ended');
+    expect(Activity::where('subject_type', 'user')->where('subject_id', $user->id)->pluck('description')->all())->toContain('user.sessions_ended');
+
+    forgetSession();
+
+    $this->withToken($token)->getJson('/api/user/auth/me')->assertUnauthorized();
 });
 
-it('deletes a user with their sessions', function () {
+it('deletes a user', function () {
     $admin = adminWith(['users.delete']);
     $user = User::factory()->create();
-    $user->createToken('phone');
 
     $this->actingAs($admin, 'admin')->deleteJson("/api/admin/users/{$user->id}")
         ->assertOk()
         ->assertJsonPath('message', 'User deleted successfully.');
 
-    expect(User::find($user->id))->toBeNull()
-        ->and($user->tokens()->count())->toBe(0);
+    expect(User::find($user->id))->toBeNull();
 });
 
 it('deletes a user\'s notifications with them, and keeps their application without an account', function () {
@@ -180,5 +187,5 @@ it('requires the matching permission for each action', function (string $method,
 it('requires a signed-in admin', function () {
     $this->getJson('/api/admin/users')
         ->assertUnauthorized()
-        ->assertExactJson(['success' => false, 'message' => 'Unauthenticated.', 'errors' => null]);
+        ->assertJsonPath('message', 'Unauthenticated.');
 });

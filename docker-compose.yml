@@ -12,6 +12,8 @@ services:
             APP_NAME: ${APP_NAME:-Etimad}
             APP_ENV: ${APP_ENV:-local} # local | staging | production
             APP_KEY: ${APP_KEY:-} # empty = generated once and kept in the storage volume
+            JWT_SECRET: ${JWT_SECRET:-} # signs the sign-in tokens; empty = generated once and kept in the storage volume
+            JWT_TTL: ${JWT_TTL:-60} # minutes a sign-in lasts
             APP_DEBUG: ${APP_DEBUG:-true}
             APP_URL: ${APP_URL:-http://localhost:8000}
             FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000} # where password reset links point

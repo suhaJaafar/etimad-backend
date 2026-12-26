@@ -36,7 +36,7 @@ class UploadDocumentFilesRequest extends FormRequest
                 'integer',
                 Rule::exists('document_types', 'id')
                     ->where('is_active', true)
-                    ->when($type, fn ($rule) => $rule->where(fn ($query) => $query->whereNull('applies_to')->orWhere('applies_to', $type->value))),
+                    ->when($type, fn ($rule) => $rule->where(fn ($query) => $query->whereNull('applies_to')->orWhere('applies_to', (int) $type))),
             ],
             'files' => ['required', 'array', 'min:1', 'max:'.self::MAX_FILES],
             'files.*' => ['required', File::types(self::TYPES)->max(self::MAX_SIZE)],

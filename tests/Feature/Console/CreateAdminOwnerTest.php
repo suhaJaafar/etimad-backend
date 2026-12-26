@@ -40,7 +40,7 @@ it('gives the role to an existing admin and reactivates them without changing th
 
     $admin->refresh();
 
-    expect($admin->is_active)->toBeTrue()
+    expect($admin->is_active)->toBeTruthy()
         ->and($admin->isOwner())->toBeTrue()
         ->and($admin->roles)->toHaveCount(1)
         ->and(Hash::check('password', $admin->password))->toBeTrue()

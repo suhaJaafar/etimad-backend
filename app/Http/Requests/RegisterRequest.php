@@ -24,7 +24,6 @@ class RegisterRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users')],
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
-            'device_name' => ['required', 'string', 'max:100'],
             ...$this->phoneRules('required'),
         ];
     }

@@ -2,15 +2,21 @@
 
 namespace App\Http\Controllers\User;
 
-use App\Domain\Auth\Actions\ChangePassword;
-use App\Domain\Auth\Actions\Login;
-use App\Domain\Auth\Actions\Logout;
-use App\Domain\Auth\Actions\Register;
-use App\Domain\Auth\Actions\ResetPassword;
-use App\Domain\Auth\Actions\SendPasswordResetLink;
-use App\Domain\Auth\Actions\UpdateProfile;
-use App\Enums\Guard;
+use App\GuardEnum;
 use App\Http\Controllers\Controller;
+use App\Http\Modules\Auth\Actions\ChangePasswordAction;
+use App\Http\Modules\Auth\Actions\LoginAction;
+use App\Http\Modules\Auth\Actions\LogoutAction;
+use App\Http\Modules\Auth\Actions\RegisterAction;
+use App\Http\Modules\Auth\Actions\ResetPasswordAction;
+use App\Http\Modules\Auth\Actions\SendPasswordResetLinkAction;
+use App\Http\Modules\Auth\Actions\UpdateProfileAction;
+use App\Http\Modules\Auth\DTOs\ChangePasswordData;
+use App\Http\Modules\Auth\DTOs\ForgotPasswordData;
+use App\Http\Modules\Auth\DTOs\LoginData;
+use App\Http\Modules\Auth\DTOs\RegisterData;
+use App\Http\Modules\Auth\DTOs\ResetPasswordData;
+use App\Http\Modules\Auth\DTOs\UpdateProfileData;
 use App\Http\Requests\ChangePasswordRequest;
 use App\Http\Requests\ForgotPasswordRequest;
 use App\Http\Requests\LoginRequest;
@@ -19,67 +25,77 @@ use App\Http\Requests\ResetPasswordRequest;
 use App\Http\Requests\UpdateProfileRequest;
 use App\Http\Resources\AccessTokenResource;
 use App\Http\Resources\UserResource;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Applicant sign-up and sign-in by email and password.
+ * Applicant sign-up and sign-in by email and password (JWT).
  */
 class AuthController extends Controller
 {
-    private const Guard GUARD = Guard::User;
+    private const GuardEnum GUARD = GuardEnum::User;
 
-    public function register(RegisterRequest $request, Register $register): JsonResponse
+    public function __construct(
+        private readonly RegisterAction $registerAction,
+        private readonly LoginAction $loginAction,
+        private readonly LogoutAction $logoutAction,
+        private readonly UpdateProfileAction $updateProfileAction,
+        private readonly ChangePasswordAction $changePasswordAction,
+        private readonly SendPasswordResetLinkAction $sendPasswordResetLinkAction,
+        private readonly ResetPasswordAction $resetPasswordAction,
+    ) {}
+
+    public function register(RegisterRequest $request)
     {
-        [$token, $user] = $register->handle($request->validated());
+        [$token, $user] = $this->registerAction->execute(RegisterData::fromArray($request->validated()));
 
-        return $this->success(new AccessTokenResource($token, $user), __('Registered successfully.'), 201);
+        return response()->json(['message' => __('Registered successfully.'), 'data' => new AccessTokenResource($token, $user)], Response::HTTP_CREATED);
     }
 
-    public function login(LoginRequest $request, Login $login): JsonResponse
+    public function login(LoginRequest $request)
     {
-        [$token, $user] = $login->handle(self::GUARD, $request->validated('email'), $request->validated('password'), $request->validated('device_name'));
+        [$token, $user] = $this->loginAction->execute(LoginData::fromArray($request->validated(), self::GUARD));
 
-        return $this->success(new AccessTokenResource($token, $user), __('Logged in successfully.'));
+        return response()->json(['message' => __('Logged in successfully.'), 'data' => new AccessTokenResource($token, $user)]);
     }
 
-    public function logout(Request $request, Logout $logout): JsonResponse
+    public function logout(Request $request)
     {
-        $logout->handle($request->user());
+        $this->logoutAction->execute($request->user());
 
-        return $this->success(message: __('Logged out successfully.'));
+        return response()->json(['message' => __('Logged out successfully.')]);
     }
 
-    public function me(Request $request): JsonResponse
+    public function me(Request $request)
     {
-        return $this->success(new UserResource($request->user()));
+        return response()->json(new UserResource($request->user()));
     }
 
-    public function updateProfile(UpdateProfileRequest $request, UpdateProfile $updateProfile): JsonResponse
+    public function updateProfile(UpdateProfileRequest $request)
     {
-        $user = $updateProfile->handle($request->user(), $request->validated());
+        $user = $this->updateProfileAction->execute($request->user(), UpdateProfileData::fromArray($request->validated()));
 
-        return $this->success(new UserResource($user), __('Profile updated successfully.'));
+        return response()->json(['message' => __('Profile updated successfully.'), 'data' => new UserResource($user)]);
     }
 
-    public function changePassword(ChangePasswordRequest $request, ChangePassword $changePassword): JsonResponse
+    public function changePassword(ChangePasswordRequest $request)
     {
-        $changePassword->handle($request->user(), $request->validated('current_password'), $request->validated('password'));
+        $this->changePasswordAction->execute($request->user(), ChangePasswordData::fromArray($request->validated()));
 
-        return $this->success(message: __('Password changed successfully.'));
+        return response()->json(['message' => __('Password changed successfully.')]);
     }
 
-    public function forgotPassword(ForgotPasswordRequest $request, SendPasswordResetLink $sendResetLink): JsonResponse
+    public function forgotPassword(ForgotPasswordRequest $request)
     {
-        $sendResetLink->handle(self::GUARD, $request->validated('email'));
+        $this->sendPasswordResetLinkAction->execute(ForgotPasswordData::fromArray($request->validated(), self::GUARD));
 
-        return $this->success(message: __('A password reset link was sent to your email.'));
+        return response()->json(['message' => __('A password reset link was sent to your email.')]);
     }
 
-    public function resetPassword(ResetPasswordRequest $request, ResetPassword $resetPassword): JsonResponse
+    public function resetPassword(ResetPasswordRequest $request)
     {
-        $resetPassword->handle(self::GUARD, $request->validated());
+        $this->resetPasswordAction->execute(ResetPasswordData::fromArray($request->validated(), self::GUARD));
 
-        return $this->success(message: __('Password reset successfully.'));
+        return response()->json(['message' => __('Password reset successfully.')]);
     }
 }

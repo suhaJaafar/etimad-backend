@@ -2,15 +2,15 @@
 
 namespace App\Jobs;
 
-use App\Domain\Documents\Actions\AnalyzeDocument;
-use App\Domain\Documents\Actions\QueueDocumentAnalysis;
+use App\Http\Modules\Documents\Actions\AnalyzeDocumentAction;
+use App\Http\Modules\Documents\Actions\QueueDocumentAnalysisAction;
 use App\Models\ApplicationDocument;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
 
 /**
- * Checks a document's files in the background after an upload (see QueueDocumentAnalysis). A model that can't be
+ * Checks a document's files in the background after an upload (see QueueDocumentAnalysisAction). A model that can't be
  * reached is tried again a few times; after that the check is marked failed and the staff review the document as usual.
  */
 class AnalyzeDocumentFiles implements ShouldQueue
@@ -36,17 +36,17 @@ class AnalyzeDocumentFiles implements ShouldQueue
      */
     public function __construct(public int $documentId, public array $fileIds) {}
 
-    public function handle(AnalyzeDocument $analyzeDocument): void
+    public function handle(AnalyzeDocumentAction $analyzeDocument): void
     {
         $document = ApplicationDocument::query()->find($this->documentId);
 
         if ($document) {
-            $analyzeDocument->handle($document, $this->fileIds);
+            $analyzeDocument->execute($document, $this->fileIds);
         }
     }
 
     public function failed(?Throwable $exception): void
     {
-        app(QueueDocumentAnalysis::class)->markFailed($this->documentId, $this->fileIds);
+        app(QueueDocumentAnalysisAction::class)->markFailed($this->documentId, $this->fileIds);
     }
 }

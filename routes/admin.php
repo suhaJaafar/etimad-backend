@@ -19,7 +19,7 @@ Route::prefix('auth')->group(function () {
     Route::post('forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
     Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 
-    Route::middleware('auth:admin')->group(function () {
+    Route::middleware(['auth:admin', 'account'])->group(function () {
         Route::post('logout', [AuthController::class, 'logout']);
         Route::get('me', [AuthController::class, 'me']);
         Route::put('password', [AuthController::class, 'changePassword']);
@@ -27,7 +27,7 @@ Route::prefix('auth')->group(function () {
 });
 
 // Each controller declares the permission every action needs in its constructor.
-Route::middleware('auth:admin')->group(function () {
+Route::middleware(['auth:admin', 'account'])->group(function () {
     Route::get('me/permissions', [PermissionsController::class, 'mine']);
     Route::get('permissions', [PermissionsController::class, 'index']);
     Route::get('governorates', [GovernorateController::class, 'index']);

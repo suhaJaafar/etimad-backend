@@ -1,6 +1,6 @@
 <?php
 
-use App\Enums\ApplicationStatus;
+use App\ApplicationStatusEnum;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -21,7 +21,7 @@ return new class extends Migration
             $table->foreignId('user_id')->nullable()->unique()->constrained()->nullOnDelete();
             $table->unsignedTinyInteger('type');
             $table->unsignedTinyInteger('source');
-            $table->unsignedTinyInteger('status')->default(ApplicationStatus::Draft->value)->index();
+            $table->unsignedTinyInteger('status')->default(ApplicationStatusEnum::Draft->value)->index();
             $table->string('name');
             $table->string('owner_name');
             $table->string('phone', 20);

@@ -2,35 +2,36 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Domain\Permissions\Queries\ListMyPermissions;
-use App\Domain\Permissions\Queries\ListPermissions;
-use App\Enums\Guard;
+use App\GuardEnum;
 use App\Http\Controllers\Controller;
-use Illuminate\Http\JsonResponse;
+use App\Http\Modules\Permissions\Queries\ListMyPermissionsQuery;
+use App\Http\Modules\Permissions\Queries\ListPermissionsQuery;
 use Illuminate\Http\Request;
 
 class PermissionsController extends Controller
 {
-    private const Guard GUARD = Guard::Admin;
+    private const GuardEnum GUARD = GuardEnum::Admin;
 
-    public function __construct()
-    {
+    public function __construct(
+        private readonly ListPermissionsQuery $listPermissionsQuery,
+        private readonly ListMyPermissionsQuery $listMyPermissionsQuery,
+    ) {
         $this->middleware('permission:roles.view')->only('index');
     }
 
     /**
      * List every permission an admin role can grant, for editing the admin team's roles.
      */
-    public function index(ListPermissions $listPermissions): JsonResponse
+    public function index()
     {
-        return $this->success($listPermissions->handle(self::GUARD));
+        return response()->json(['data' => $this->listPermissionsQuery->execute(self::GUARD)]);
     }
 
     /**
      * List the permissions the signed-in admin passes.
      */
-    public function mine(Request $request, ListMyPermissions $listMyPermissions): JsonResponse
+    public function mine(Request $request)
     {
-        return $this->success($listMyPermissions->handle($request->user()));
+        return response()->json(['data' => $this->listMyPermissionsQuery->execute($request->user())]);
     }
 }

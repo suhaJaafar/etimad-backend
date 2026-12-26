@@ -1,12 +1,11 @@
 <?php
 
-use App\Enums\AnalysisStatus;
-use App\Enums\AnalysisVerdict;
-use App\Enums\ApplicationSource;
-use App\Enums\ApplicationStatus;
-use App\Enums\DocumentStatus;
-use App\Enums\LateReason;
-use App\Enums\Problem;
+use App\AnalysisStatusEnum;
+use App\AnalysisVerdictEnum;
+use App\ApplicationSourceEnum;
+use App\ApplicationStatusEnum;
+use App\DocumentStatusEnum;
+use App\LateReasonEnum;
 use App\Models\Admin;
 use App\Models\Application;
 use App\Models\ApplicationDocument;
@@ -16,12 +15,14 @@ use App\Models\Governorate;
 use App\Models\InspectionPhoto;
 use App\Models\Role;
 use App\Models\User;
+use App\ProblemEnum;
 use App\Services\DocumentFileService;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
 use Database\Seeders\DocumentTypeSeeder;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -51,18 +52,18 @@ it('covers every application status and source, and every document status', func
     Storage::fake(DocumentFileService::DISK);
     $this->seed(DatabaseSeeder::class);
 
-    expect(Application::distinct()->orderBy('status')->pluck('status')->all())->toBe(ApplicationStatus::cases())
-        ->and(Application::distinct()->orderBy('source')->pluck('source')->all())->toBe(ApplicationSource::cases())
-        ->and(ApplicationDocument::distinct()->orderBy('status')->pluck('status')->all())->toBe(DocumentStatus::cases());
+    expect(Application::distinct()->orderBy('status')->pluck('status')->all())->toBe(array_column(ApplicationStatusEnum::cases(), 'value'))
+        ->and(Application::distinct()->orderBy('source')->pluck('source')->all())->toBe(array_column(ApplicationSourceEnum::cases(), 'value'))
+        ->and(ApplicationDocument::distinct()->orderBy('status')->pluck('status')->all())->toBe(array_column(DocumentStatusEnum::cases(), 'value'));
 });
 
 it('gives every application the status its documents give it, and stores every file it lists', function () {
     Storage::fake(DocumentFileService::DISK);
     $this->seed(DatabaseSeeder::class);
 
-    Application::with('documents')->get()->reject(fn (Application $application) => $application->status === ApplicationStatus::Draft)
-        ->each(fn (Application $application) => $application->status->followsDocuments()
-            ? expect($application->checklist()->status())->toBe($application->status)
+    Application::with('documents')->get()->reject(fn (Application $application) => (int) $application->status === ApplicationStatusEnum::Draft->value)
+        ->each(fn (Application $application) => ApplicationStatusEnum::from($application->status)->followsDocuments()
+            ? expect($application->checklist()->status()->value)->toBe((int) $application->status)
             : expect($application->checklist()->isComplete())->toBeTrue());
 
     ApplicationDocumentFile::all()->each(fn (ApplicationDocumentFile $file) => Storage::disk(DocumentFileService::DISK)->assertExists($file->path));
@@ -75,12 +76,12 @@ it('shows each application late or with a problem exactly when the list filters 
 
     $applications = Application::with(['documents', 'inspection'])->orderBy('id')->get();
 
-    foreach (LateReason::cases() as $reason) {
+    foreach (LateReasonEnum::cases() as $reason) {
         expect(Application::late($reason)->orderBy('id')->pluck('id')->all())
             ->toBe($applications->filter(fn (Application $application) => in_array($reason, $application->lateReasons(), true))->pluck('id')->values()->all());
     }
 
-    foreach (Problem::cases() as $problem) {
+    foreach (ProblemEnum::cases() as $problem) {
         expect(Application::withProblem($problem)->orderBy('id')->pluck('id')->all())
             ->toBe($applications->filter(fn (Application $application) => in_array($problem, $application->problems(), true))->pluck('id')->values()->all());
     }
@@ -94,12 +95,12 @@ it('checks every upload with the fake model as it happens, without queueing anyt
     config(['queue.default' => 'database']);
     $this->seed(DatabaseSeeder::class);
 
-    $flagged = ApplicationDocument::where('analysis_verdict', AnalysisVerdict::Unreadable)->sole();
+    $flagged = ApplicationDocument::where('analysis_verdict', AnalysisVerdictEnum::Unreadable)->sole();
 
-    expect(ApplicationDocument::distinct()->pluck('analysis_status')->all())->toBe([AnalysisStatus::Done])
+    expect(ApplicationDocument::distinct()->pluck('analysis_status')->all())->toBe([AnalysisStatusEnum::Done->value])
         ->and($flagged->documentType->name)->toBe('عقد الإيجار')
-        ->and($flagged->analyzed_at->toDateTimeString())->toBe($flagged->files()->sole()->created_at->toDateTimeString())
-        ->and(DatabaseNotification::firstWhere('type', 'document_flagged')->created_at->toDateTimeString())->toBe($flagged->analyzed_at->toDateTimeString())
+        ->and(Date::parse($flagged->analyzed_at)->toDateTimeString())->toBe($flagged->files()->sole()->created_at->toDateTimeString())
+        ->and(DatabaseNotification::firstWhere('type', 'document_flagged')->created_at->toDateTimeString())->toBe(Date::parse($flagged->analyzed_at)->toDateTimeString())
         ->and(ApplicationDocument::whereNotNull('reviewed_at')->whereColumn('analyzed_at', '>', 'reviewed_at')->count())->toBe(0)
         ->and(DB::table('jobs')->count())->toBe(0)
         ->and(config('queue.default'))->toBe('database');

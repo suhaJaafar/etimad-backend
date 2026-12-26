@@ -2,7 +2,7 @@
 
 namespace Database\Factories;
 
-use App\Enums\ApplicantType;
+use App\ApplicantTypeEnum;
 use App\Models\DocumentType;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -35,7 +35,7 @@ class DocumentTypeFactory extends Factory
     public function forCompanies(): static
     {
         return $this->state(fn (array $attributes) => [
-            'applies_to' => ApplicantType::Company,
+            'applies_to' => ApplicantTypeEnum::Company->value,
         ]);
     }
 
@@ -45,7 +45,7 @@ class DocumentTypeFactory extends Factory
     public function forOffices(): static
     {
         return $this->state(fn (array $attributes) => [
-            'applies_to' => ApplicantType::Office,
+            'applies_to' => ApplicantTypeEnum::Office->value,
         ]);
     }
 

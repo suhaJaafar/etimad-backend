@@ -2,36 +2,42 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Domain\Applications\Actions\DecideApplication;
-use App\Domain\Applications\Actions\SendForDecision;
-use App\Domain\Applications\Queries\FindApplication;
 use App\Http\Controllers\Controller;
+use App\Http\Modules\Applications\Actions\DecideApplicationAction;
+use App\Http\Modules\Applications\Actions\SendForDecisionAction;
+use App\Http\Modules\Applications\DTOs\DecideApplicationData;
+use App\Http\Modules\Applications\Queries\FindApplicationByIdQuery;
 use App\Http\Requests\DecideApplicationRequest;
-use Illuminate\Http\JsonResponse;
 
 /**
  * The end of the way: the officer sends an inspected application to the approver, who approves or rejects it.
  */
 class DecisionController extends Controller
 {
-    public function __construct()
-    {
+    public function __construct(
+        private readonly FindApplicationByIdQuery $findApplicationByIdQuery,
+        private readonly SendForDecisionAction $sendForDecisionAction,
+        private readonly DecideApplicationAction $decideApplicationAction,
+    ) {
         $this->middleware('permission:applications.review')->only('send');
         $this->middleware('permission:applications.decide')->only('decide');
     }
 
-    public function send(string $id, FindApplication $findApplication, SendForDecision $sendForDecision): JsonResponse
+    public function send(int $id)
     {
-        $application = $sendForDecision->handle($findApplication->handle($id));
+        $application = $this->sendForDecisionAction->execute($this->findApplicationByIdQuery->execute($id));
 
-        return $this->success(ApplicationController::details($application), __('Application sent for the decision.'));
+        return response()->json(['message' => __('Application sent for the decision.'), 'data' => ApplicationController::details($application)]);
     }
 
-    public function decide(DecideApplicationRequest $request, string $id, FindApplication $findApplication, DecideApplication $decideApplication): JsonResponse
+    public function decide(DecideApplicationRequest $request, int $id)
     {
-        $approved = $request->validated('decision') === 'approved';
-        $application = $decideApplication->handle($findApplication->handle($id), $request->user(), $approved, $request->validated('note'));
+        $data = DecideApplicationData::fromArray($request->validated());
+        $application = $this->decideApplicationAction->execute($this->findApplicationByIdQuery->execute($id), $request->user(), $data);
 
-        return $this->success(ApplicationController::details($application), $approved ? __('Application approved.') : __('Application rejected.'));
+        return response()->json([
+            'message' => $data->approved ? __('Application approved.') : __('Application rejected.'),
+            'data' => ApplicationController::details($application),
+        ]);
     }
 }

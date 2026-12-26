@@ -2,97 +2,111 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Domain\Accounts\Actions\EndSessions;
-use App\Domain\Accounts\Actions\SetPassword;
-use App\Domain\Admins\Actions\ActivateAdmin;
-use App\Domain\Admins\Actions\CreateAdmin;
-use App\Domain\Admins\Actions\DeactivateAdmin;
-use App\Domain\Admins\Actions\DeleteAdmin;
-use App\Domain\Admins\Actions\UpdateAdmin;
-use App\Domain\Admins\Queries\FindAdmin;
-use App\Domain\Admins\Queries\ListAdmins;
 use App\Http\Controllers\Controller;
+use App\Http\Modules\Accounts\Actions\EndSessionsAction;
+use App\Http\Modules\Accounts\Actions\SetPasswordAction;
+use App\Http\Modules\Accounts\DTOs\SetPasswordData;
+use App\Http\Modules\Admins\Actions\ActivateAdminAction;
+use App\Http\Modules\Admins\Actions\CreateAdminAction;
+use App\Http\Modules\Admins\Actions\DeactivateAdminAction;
+use App\Http\Modules\Admins\Actions\DeleteAdminAction;
+use App\Http\Modules\Admins\Actions\UpdateAdminAction;
+use App\Http\Modules\Admins\DTOs\AdminListData;
+use App\Http\Modules\Admins\DTOs\CreateAdminData;
+use App\Http\Modules\Admins\DTOs\UpdateAdminData;
+use App\Http\Modules\Admins\Queries\FindAdminByIdQuery;
+use App\Http\Modules\Admins\Queries\ListAdminsQuery;
 use App\Http\Requests\IndexAdminRequest;
 use App\Http\Requests\SetPasswordRequest;
 use App\Http\Requests\StoreAdminRequest;
 use App\Http\Requests\UpdateAdminRequest;
 use App\Http\Resources\AdminResource;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The admin team: accounts that sign in through the admin guard, each with one role.
  */
 class AdminController extends Controller
 {
-    public function __construct()
-    {
+    public function __construct(
+        private readonly ListAdminsQuery $listAdminsQuery,
+        private readonly FindAdminByIdQuery $findAdminByIdQuery,
+        private readonly CreateAdminAction $createAdminAction,
+        private readonly UpdateAdminAction $updateAdminAction,
+        private readonly ActivateAdminAction $activateAdminAction,
+        private readonly DeactivateAdminAction $deactivateAdminAction,
+        private readonly EndSessionsAction $endSessionsAction,
+        private readonly SetPasswordAction $setPasswordAction,
+        private readonly DeleteAdminAction $deleteAdminAction,
+    ) {
         $this->middleware('permission:admins.view')->only(['index', 'show']);
         $this->middleware('permission:admins.create')->only('store');
         $this->middleware('permission:admins.edit')->only(['update', 'activate', 'deactivate', 'endSessions', 'setPassword']);
         $this->middleware('permission:admins.delete')->only('destroy');
     }
 
-    public function index(IndexAdminRequest $request, ListAdmins $listAdmins): JsonResponse
+    public function index(IndexAdminRequest $request)
     {
-        return $this->success(AdminResource::collection($listAdmins->handle($request->validated())));
+        $admins = $this->listAdminsQuery->execute(AdminListData::fromArray($request->validated()));
+
+        return AdminResource::collection($admins);
     }
 
-    public function store(StoreAdminRequest $request, CreateAdmin $createAdmin): JsonResponse
+    public function store(StoreAdminRequest $request)
     {
-        $admin = $createAdmin->handle($request->safe()->only(['name', 'email', 'password']), (int) $request->validated('role_id'));
+        $admin = $this->createAdminAction->execute(CreateAdminData::fromArray($request->validated()));
 
-        return $this->success(new AdminResource($admin->load('roles')), __('Admin created successfully.'), 201);
+        return response()->json(['message' => __('Admin created successfully.'), 'data' => new AdminResource($admin->load('roles'))], Response::HTTP_CREATED);
     }
 
-    public function show(string $id, FindAdmin $findAdmin): JsonResponse
+    public function show(int $id)
     {
-        return $this->success(new AdminResource($findAdmin->handle($id)->load('roles')));
+        $admin = $this->findAdminByIdQuery->execute($id);
+
+        return response()->json(new AdminResource($admin->load('roles')));
     }
 
-    public function update(UpdateAdminRequest $request, string $id, FindAdmin $findAdmin, UpdateAdmin $updateAdmin): JsonResponse
+    public function update(UpdateAdminRequest $request, int $id)
     {
-        $admin = $updateAdmin->handle(
-            $findAdmin->handle($id),
-            $request->safe()->only(['name', 'email']),
-            $request->has('role_id') ? (int) $request->validated('role_id') : null,
-        );
+        $admin = $this->findAdminByIdQuery->execute($id);
+        $admin = $this->updateAdminAction->execute($admin, UpdateAdminData::fromArray($request->validated()));
 
-        return $this->success(new AdminResource($admin->load('roles')), __('Admin updated successfully.'));
+        return response()->json(['message' => __('Admin updated successfully.'), 'data' => new AdminResource($admin->load('roles'))]);
     }
 
-    public function activate(string $id, FindAdmin $findAdmin, ActivateAdmin $activateAdmin): JsonResponse
+    public function activate(int $id)
     {
-        $admin = $activateAdmin->handle($findAdmin->handle($id));
+        $admin = $this->activateAdminAction->execute($this->findAdminByIdQuery->execute($id));
 
-        return $this->success(new AdminResource($admin->load('roles')), __('Admin activated successfully.'));
+        return response()->json(['message' => __('Admin activated successfully.'), 'data' => new AdminResource($admin->load('roles'))]);
     }
 
-    public function deactivate(Request $request, string $id, FindAdmin $findAdmin, DeactivateAdmin $deactivateAdmin): JsonResponse
+    public function deactivate(Request $request, int $id)
     {
-        $admin = $deactivateAdmin->handle($findAdmin->handle($id), $request->user());
+        $admin = $this->deactivateAdminAction->execute($this->findAdminByIdQuery->execute($id), $request->user());
 
-        return $this->success(new AdminResource($admin->load('roles')), __('Admin deactivated successfully.'));
+        return response()->json(['message' => __('Admin deactivated successfully.'), 'data' => new AdminResource($admin->load('roles'))]);
     }
 
-    public function endSessions(string $id, FindAdmin $findAdmin, EndSessions $endSessions): JsonResponse
+    public function endSessions(int $id)
     {
-        $endSessions->handle($findAdmin->handle($id));
+        $this->endSessionsAction->execute($this->findAdminByIdQuery->execute($id));
 
-        return $this->success(message: __('The admin was signed out of every device.'));
+        return response()->json(['message' => __('The admin was signed out of every device.')]);
     }
 
-    public function setPassword(SetPasswordRequest $request, string $id, FindAdmin $findAdmin, SetPassword $setPassword): JsonResponse
+    public function setPassword(SetPasswordRequest $request, int $id)
     {
-        $setPassword->handle($findAdmin->handle($id), $request->validated('password'));
+        $this->setPasswordAction->execute($this->findAdminByIdQuery->execute($id), SetPasswordData::fromArray($request->validated()));
 
-        return $this->success(message: __('Password set successfully.'));
+        return response()->json(['message' => __('Password set successfully.')]);
     }
 
-    public function destroy(Request $request, string $id, FindAdmin $findAdmin, DeleteAdmin $deleteAdmin): JsonResponse
+    public function destroy(Request $request, int $id)
     {
-        $deleteAdmin->handle($findAdmin->handle($id), $request->user());
+        $this->deleteAdminAction->execute($this->findAdminByIdQuery->execute($id), $request->user());
 
-        return $this->success(message: __('Admin deleted successfully.'));
+        return response()->json(['message' => __('Admin deleted successfully.')]);
     }
 }

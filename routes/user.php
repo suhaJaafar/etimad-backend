@@ -14,7 +14,7 @@ Route::prefix('auth')->group(function () {
     Route::post('forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
     Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 
-    Route::middleware('auth:user')->group(function () {
+    Route::middleware(['auth:user', 'account'])->group(function () {
         Route::post('logout', [AuthController::class, 'logout']);
         Route::get('me', [AuthController::class, 'me']);
         Route::put('profile', [AuthController::class, 'updateProfile']);
@@ -22,7 +22,7 @@ Route::prefix('auth')->group(function () {
     });
 });
 
-Route::middleware('auth:user')->group(function () {
+Route::middleware(['auth:user', 'account'])->group(function () {
     Route::get('governorates', [GovernorateController::class, 'index']);
     Route::get('document-types', [DocumentTypeController::class, 'index']);
 

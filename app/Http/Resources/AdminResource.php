@@ -22,7 +22,7 @@ class AdminResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'email' => $this->email,
-            'is_active' => $this->is_active,
+            'is_active' => (bool) $this->is_active,
             'is_owner' => $this->isOwner(),
             'role' => $this->whenLoaded('roles', fn () => $this->roles->first()?->only(['id', 'name'])),
             'created_at' => $this->created_at,

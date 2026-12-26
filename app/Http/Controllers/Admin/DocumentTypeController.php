@@ -2,60 +2,67 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Domain\DocumentTypes\Actions\CreateDocumentType;
-use App\Domain\DocumentTypes\Actions\DeleteDocumentType;
-use App\Domain\DocumentTypes\Actions\UpdateDocumentType;
-use App\Domain\DocumentTypes\Queries\FindDocumentType;
-use App\Domain\DocumentTypes\Queries\ListDocumentTypes;
-use App\Enums\ApplicantType;
 use App\Http\Controllers\Controller;
+use App\Http\Modules\DocumentTypes\Actions\CreateDocumentTypeAction;
+use App\Http\Modules\DocumentTypes\Actions\DeleteDocumentTypeAction;
+use App\Http\Modules\DocumentTypes\Actions\UpdateDocumentTypeAction;
+use App\Http\Modules\DocumentTypes\DTOs\CreateDocumentTypeData;
+use App\Http\Modules\DocumentTypes\DTOs\DocumentTypeListData;
+use App\Http\Modules\DocumentTypes\DTOs\UpdateDocumentTypeData;
+use App\Http\Modules\DocumentTypes\Queries\FindDocumentTypeByIdQuery;
+use App\Http\Modules\DocumentTypes\Queries\ListDocumentTypesQuery;
 use App\Http\Requests\IndexDocumentTypeRequest;
 use App\Http\Requests\StoreDocumentTypeRequest;
 use App\Http\Requests\UpdateDocumentTypeRequest;
 use App\Http\Resources\DocumentTypeResource;
-use Illuminate\Http\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The catalogue of documents applications are asked for.
  */
 class DocumentTypeController extends Controller
 {
-    public function __construct()
-    {
+    public function __construct(
+        private readonly ListDocumentTypesQuery $listDocumentTypesQuery,
+        private readonly FindDocumentTypeByIdQuery $findDocumentTypeByIdQuery,
+        private readonly CreateDocumentTypeAction $createDocumentTypeAction,
+        private readonly UpdateDocumentTypeAction $updateDocumentTypeAction,
+        private readonly DeleteDocumentTypeAction $deleteDocumentTypeAction,
+    ) {
         $this->middleware('permission:document_types.view')->only(['index', 'show']);
         $this->middleware('permission:document_types.create')->only('store');
         $this->middleware('permission:document_types.edit')->only('update');
         $this->middleware('permission:document_types.delete')->only('destroy');
     }
 
-    public function index(IndexDocumentTypeRequest $request, ListDocumentTypes $listDocumentTypes): JsonResponse
+    public function index(IndexDocumentTypeRequest $request)
     {
-        $type = $request->filled('type') ? ApplicantType::from((int) $request->validated('type')) : null;
-
-        return $this->success(DocumentTypeResource::collection($listDocumentTypes->handle($type, forStaff: true)));
+        return DocumentTypeResource::collection($this->listDocumentTypesQuery->execute(DocumentTypeListData::fromArray($request->validated(), forStaff: true)));
     }
 
-    public function store(StoreDocumentTypeRequest $request, CreateDocumentType $createDocumentType): JsonResponse
+    public function store(StoreDocumentTypeRequest $request)
     {
-        return $this->success(new DocumentTypeResource($createDocumentType->handle($request->validated())), __('Document type created successfully.'), 201);
+        $documentType = $this->createDocumentTypeAction->execute(CreateDocumentTypeData::fromArray($request->validated()));
+
+        return response()->json(['message' => __('Document type created successfully.'), 'data' => new DocumentTypeResource($documentType)], Response::HTTP_CREATED);
     }
 
-    public function show(string $id, FindDocumentType $findDocumentType): JsonResponse
+    public function show(int $id)
     {
-        return $this->success(new DocumentTypeResource($findDocumentType->handle($id)->loadCount('documents')));
+        return response()->json(new DocumentTypeResource($this->findDocumentTypeByIdQuery->execute($id)->loadCount('documents')));
     }
 
-    public function update(UpdateDocumentTypeRequest $request, string $id, FindDocumentType $findDocumentType, UpdateDocumentType $updateDocumentType): JsonResponse
+    public function update(UpdateDocumentTypeRequest $request, int $id)
     {
-        $documentType = $updateDocumentType->handle($findDocumentType->handle($id), $request->validated());
+        $documentType = $this->updateDocumentTypeAction->execute($this->findDocumentTypeByIdQuery->execute($id), UpdateDocumentTypeData::fromArray($request->validated()));
 
-        return $this->success(new DocumentTypeResource($documentType->loadCount('documents')), __('Document type updated successfully.'));
+        return response()->json(['message' => __('Document type updated successfully.'), 'data' => new DocumentTypeResource($documentType->loadCount('documents'))]);
     }
 
-    public function destroy(string $id, FindDocumentType $findDocumentType, DeleteDocumentType $deleteDocumentType): JsonResponse
+    public function destroy(int $id)
     {
-        $deleteDocumentType->handle($findDocumentType->handle($id));
+        $this->deleteDocumentTypeAction->execute($this->findDocumentTypeByIdQuery->execute($id));
 
-        return $this->success(message: __('Document type deleted successfully.'));
+        return response()->json(['message' => __('Document type deleted successfully.')]);
     }
 }

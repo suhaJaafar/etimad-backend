@@ -23,7 +23,7 @@ class DocumentFileResource extends JsonResource
             'id' => $this->id,
             'name' => $this->original_name,
             'mime_type' => $this->mime_type,
-            'size' => $this->size,
+            'size' => (int) $this->size,
             'url' => app(DocumentFileService::class)->url($this->resource),
             'created_at' => $this->created_at,
         ];

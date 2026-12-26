@@ -2,19 +2,21 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Domain\Applications\Actions\CreateApplication;
-use App\Domain\Applications\Actions\DeleteApplication;
-use App\Domain\Applications\Actions\UpdateApplication;
-use App\Domain\Applications\Queries\FindApplication;
-use App\Domain\Applications\Queries\ListApplications;
-use App\Enums\ApplicationSource;
 use App\Http\Controllers\Controller;
+use App\Http\Modules\Applications\Actions\CreateApplicationAction;
+use App\Http\Modules\Applications\Actions\DeleteApplicationAction;
+use App\Http\Modules\Applications\Actions\UpdateApplicationAction;
+use App\Http\Modules\Applications\DTOs\ApplicationListData;
+use App\Http\Modules\Applications\DTOs\CreateApplicationData;
+use App\Http\Modules\Applications\DTOs\UpdateApplicationData;
+use App\Http\Modules\Applications\Queries\FindApplicationByIdQuery;
+use App\Http\Modules\Applications\Queries\ListApplicationsQuery;
 use App\Http\Requests\IndexApplicationRequest;
 use App\Http\Requests\StoreApplicationRequest;
 use App\Http\Requests\UpdateApplicationRequest;
 use App\Http\Resources\ApplicationResource;
 use App\Models\Application;
-use Illuminate\Http\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The applications of the companies and offices that want to join, for the staff: the list with its filters and
@@ -22,49 +24,51 @@ use Illuminate\Http\JsonResponse;
  */
 class ApplicationController extends Controller
 {
-    public function __construct()
-    {
+    public function __construct(
+        private readonly ListApplicationsQuery $listApplicationsQuery,
+        private readonly FindApplicationByIdQuery $findApplicationByIdQuery,
+        private readonly CreateApplicationAction $createApplicationAction,
+        private readonly UpdateApplicationAction $updateApplicationAction,
+        private readonly DeleteApplicationAction $deleteApplicationAction,
+    ) {
         $this->middleware('permission:applications.view')->only(['index', 'show']);
         $this->middleware('permission:applications.create')->only('store');
         $this->middleware('permission:applications.edit')->only('update');
         $this->middleware('permission:applications.delete')->only('destroy');
     }
 
-    public function index(IndexApplicationRequest $request, ListApplications $listApplications): JsonResponse
+    public function index(IndexApplicationRequest $request)
     {
-        ['applications' => $applications, 'counts' => $counts] = $listApplications->handle($request->validated());
+        ['applications' => $applications, 'counts' => $counts] = $this->listApplicationsQuery->execute(ApplicationListData::fromArray($request->validated()));
 
-        return $this->success(ApplicationResource::collection($applications)->additional(['counts' => $counts]));
+        return ApplicationResource::collection($applications)->additional(['counts' => $counts]);
     }
 
-    public function store(StoreApplicationRequest $request, CreateApplication $createApplication): JsonResponse
+    public function store(StoreApplicationRequest $request)
     {
-        $application = $createApplication->handle(
-            $request->safe()->except('source'),
-            ApplicationSource::from((int) $request->validated('source')),
-            $request->user(),
-        );
+        $application = $this->createApplicationAction->execute(CreateApplicationData::fromAdmin($request->validated()), $request->user());
 
-        return $this->success(self::details($application), __('Application created successfully.'), 201);
+        return response()->json(['message' => __('Application created successfully.'), 'data' => self::details($application)], Response::HTTP_CREATED);
     }
 
-    public function show(string $id, FindApplication $findApplication): JsonResponse
+    public function show(int $id)
     {
-        return $this->success(self::details($findApplication->handle($id)));
+        return response()->json(self::details($this->findApplicationByIdQuery->execute($id)));
     }
 
-    public function update(UpdateApplicationRequest $request, string $id, FindApplication $findApplication, UpdateApplication $updateApplication): JsonResponse
+    public function update(UpdateApplicationRequest $request, int $id)
     {
-        $application = $updateApplication->handle($findApplication->handle($id), $request->validated());
+        $application = $this->findApplicationByIdQuery->execute($id);
+        $application = $this->updateApplicationAction->execute($application, UpdateApplicationData::fromArray($request->validated()));
 
-        return $this->success(self::details($application), __('Application updated successfully.'));
+        return response()->json(['message' => __('Application updated successfully.'), 'data' => self::details($application)]);
     }
 
-    public function destroy(string $id, FindApplication $findApplication, DeleteApplication $deleteApplication): JsonResponse
+    public function destroy(int $id)
     {
-        $deleteApplication->handle($findApplication->handle($id));
+        $this->deleteApplicationAction->execute($this->findApplicationByIdQuery->execute($id));
 
-        return $this->success(message: __('Application deleted successfully.'));
+        return response()->json(['message' => __('Application deleted successfully.')]);
     }
 
     /**

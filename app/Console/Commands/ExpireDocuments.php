@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Domain\Documents\Actions\ExpireDocuments as ExpirePassedDocuments;
+use App\Http\Modules\Documents\Actions\ExpireDocumentsAction;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -14,9 +14,9 @@ class ExpireDocuments extends Command
     /**
      * Execute the console command.
      */
-    public function handle(ExpirePassedDocuments $expireDocuments): int
+    public function handle(ExpireDocumentsAction $expireDocuments): int
     {
-        $count = $expireDocuments->handle();
+        $count = $expireDocuments->execute();
 
         $this->info("{$count} document(s) expired.");
 

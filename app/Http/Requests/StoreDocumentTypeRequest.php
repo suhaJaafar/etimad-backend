@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\ApplicantType;
+use App\ApplicantTypeEnum;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -20,7 +20,7 @@ class StoreDocumentTypeRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255', Rule::unique('document_types', 'name')],
             'description' => ['nullable', 'string', 'max:1000'],
-            'applies_to' => ['nullable', Rule::enum(ApplicantType::class)],
+            'applies_to' => ['nullable', Rule::enum(ApplicantTypeEnum::class)],
             'is_required' => ['sometimes', 'boolean'],
             'has_expiry' => ['sometimes', 'boolean'],
             'sort_order' => ['sometimes', 'integer', 'min:0', 'max:65535'],

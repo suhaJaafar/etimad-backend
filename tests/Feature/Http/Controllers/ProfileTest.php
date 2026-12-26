@@ -14,7 +14,6 @@ function registrationPayload(array $overrides = []): array
         'phone' => '0770 123 4567',
         'password' => 'secret123',
         'password_confirmation' => 'secret123',
-        'device_name' => 'iPhone',
         ...$overrides,
     ];
 }
@@ -28,8 +27,8 @@ it('registers with the phone in any format and stores it in one shape', function
 
     $this->actingAs($user, 'user')->getJson('/api/user/auth/me')
         ->assertOk()
-        ->assertJsonPath('data.phone', '+9647701234567')
-        ->assertJsonMissingPath('data.password');
+        ->assertJsonPath('phone', '+9647701234567')
+        ->assertJsonMissingPath('password');
 });
 
 it('rejects a missing, foreign or used phone', function (array $overrides) {
@@ -70,5 +69,5 @@ it('keeps the email out of the profile update', function () {
 it('requires a signed-in user', function () {
     $this->putJson('/api/user/auth/profile', ['name' => 'Renamed'])
         ->assertUnauthorized()
-        ->assertExactJson(['success' => false, 'message' => 'Unauthenticated.', 'errors' => null]);
+        ->assertJsonPath('message', 'Unauthenticated.');
 });

@@ -2,55 +2,66 @@
 
 namespace App\Http\Controllers\User;
 
-use App\Domain\Applications\Actions\DeleteMyApplication;
-use App\Domain\Applications\Actions\StartApplication;
-use App\Domain\Applications\Actions\SubmitApplication;
-use App\Domain\Applications\Actions\UpdateMyApplication;
-use App\Domain\Applications\Queries\FindMyApplication;
 use App\Http\Controllers\Controller;
+use App\Http\Modules\Applications\Actions\DeleteMyApplicationAction;
+use App\Http\Modules\Applications\Actions\StartApplicationAction;
+use App\Http\Modules\Applications\Actions\SubmitApplicationAction;
+use App\Http\Modules\Applications\Actions\UpdateMyApplicationAction;
+use App\Http\Modules\Applications\DTOs\CreateApplicationData;
+use App\Http\Modules\Applications\DTOs\UpdateApplicationData;
+use App\Http\Modules\Applications\Queries\FindMyApplicationQuery;
 use App\Http\Requests\StoreMyApplicationRequest;
 use App\Http\Requests\UpdateMyApplicationRequest;
 use App\Http\Resources\ApplicationResource;
 use App\Models\Application;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The applicant's own application: start it as a draft, fill it in, upload the documents, submit it, follow its checklist.
  */
 class ApplicationController extends Controller
 {
-    public function show(Request $request, FindMyApplication $findMyApplication): JsonResponse
+    public function __construct(
+        private readonly FindMyApplicationQuery $findMyApplicationQuery,
+        private readonly StartApplicationAction $startApplicationAction,
+        private readonly UpdateMyApplicationAction $updateMyApplicationAction,
+        private readonly DeleteMyApplicationAction $deleteMyApplicationAction,
+        private readonly SubmitApplicationAction $submitApplicationAction,
+    ) {}
+
+    public function show(Request $request)
     {
-        return $this->success(self::details($findMyApplication->handle($request->user())));
+        return response()->json(self::details($this->findMyApplicationQuery->execute($request->user())));
     }
 
-    public function store(StoreMyApplicationRequest $request, StartApplication $startApplication): JsonResponse
+    public function store(StoreMyApplicationRequest $request)
     {
-        $application = $startApplication->handle($request->user(), $request->validated());
+        $application = $this->startApplicationAction->execute($request->user(), CreateApplicationData::fromUser($request->validated(), $request->user()->id));
 
-        return $this->success(self::details($application), __('Application created successfully.'), 201);
+        return response()->json(['message' => __('Application created successfully.'), 'data' => self::details($application)], Response::HTTP_CREATED);
     }
 
-    public function update(UpdateMyApplicationRequest $request, FindMyApplication $findMyApplication, UpdateMyApplication $updateMyApplication): JsonResponse
+    public function update(UpdateMyApplicationRequest $request)
     {
-        $application = $updateMyApplication->handle($findMyApplication->handle($request->user()), $request->validated());
+        $application = $this->findMyApplicationQuery->execute($request->user());
+        $application = $this->updateMyApplicationAction->execute($application, UpdateApplicationData::fromArray($request->validated()));
 
-        return $this->success(self::details($application), __('Application updated successfully.'));
+        return response()->json(['message' => __('Application updated successfully.'), 'data' => self::details($application)]);
     }
 
-    public function destroy(Request $request, FindMyApplication $findMyApplication, DeleteMyApplication $deleteMyApplication): JsonResponse
+    public function destroy(Request $request)
     {
-        $deleteMyApplication->handle($findMyApplication->handle($request->user()));
+        $this->deleteMyApplicationAction->execute($this->findMyApplicationQuery->execute($request->user()));
 
-        return $this->success(message: __('Application deleted successfully.'));
+        return response()->json(['message' => __('Application deleted successfully.')]);
     }
 
-    public function submit(Request $request, FindMyApplication $findMyApplication, SubmitApplication $submitApplication): JsonResponse
+    public function submit(Request $request)
     {
-        $application = $submitApplication->handle($findMyApplication->handle($request->user()));
+        $application = $this->submitApplicationAction->execute($this->findMyApplicationQuery->execute($request->user()));
 
-        return $this->success(self::details($application), __('Application submitted successfully.'));
+        return response()->json(['message' => __('Application submitted successfully.'), 'data' => self::details($application)]);
     }
 
     /**

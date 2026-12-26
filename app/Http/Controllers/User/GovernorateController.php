@@ -2,10 +2,9 @@
 
 namespace App\Http\Controllers\User;
 
-use App\Domain\Governorates\Queries\ListGovernorates;
 use App\Http\Controllers\Controller;
+use App\Http\Modules\Governorates\Queries\ListGovernoratesQuery;
 use App\Http\Resources\GovernorateResource;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
@@ -13,8 +12,10 @@ use Illuminate\Http\Request;
  */
 class GovernorateController extends Controller
 {
-    public function index(Request $request, ListGovernorates $listGovernorates): JsonResponse
+    public function __construct(private readonly ListGovernoratesQuery $listGovernoratesQuery) {}
+
+    public function index(Request $request)
     {
-        return $this->success(GovernorateResource::collection($listGovernorates->handle($request->query('q'))));
+        return GovernorateResource::collection($this->listGovernoratesQuery->execute($request->query('q')));
     }
 }

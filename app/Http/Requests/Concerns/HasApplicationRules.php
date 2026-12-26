@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Concerns;
 
-use App\Enums\ApplicantType;
+use App\ApplicantTypeEnum;
 use App\Rules\IraqiPhone;
 use App\Support\Phone;
 use Illuminate\Validation\Rule;
@@ -29,7 +29,7 @@ trait HasApplicationRules
     protected function applicationRules(string $presence): array
     {
         return [
-            'type' => [$presence, Rule::enum(ApplicantType::class)],
+            'type' => [$presence, Rule::enum(ApplicantTypeEnum::class)],
             'name' => [$presence, 'string', 'max:255'],
             'owner_name' => [$presence, 'string', 'max:255'],
             'phone' => [$presence, 'string', new IraqiPhone],

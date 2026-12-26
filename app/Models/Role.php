@@ -2,11 +2,8 @@
 
 namespace App\Models;
 
-use App\Enums\Guard;
+use App\GuardEnum;
 use App\Models\Concerns\Auditable;
-use Database\Factories\RoleFactory;
-use Illuminate\Database\Eloquent\Attributes\Scope;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role as SpatieRole;
@@ -16,38 +13,22 @@ use Spatie\Permission\Models\Role as SpatieRole;
  */
 class Role extends SpatieRole
 {
-    /** @use HasFactory<RoleFactory> */
     use Auditable, HasFactory;
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
-    protected function casts(): array
+    public function scopeForGuard($query, $guard = null)
     {
-        return [
-            'is_locked' => 'boolean',
-        ];
-    }
+        if (! $guard) {
+            return $query;
+        }
 
-    /**
-     * Limit the query to the roles of one guard.
-     */
-    #[Scope]
-    protected function forGuard(Builder $query, Guard $guard): void
-    {
-        $query->where($this->qualifyColumn('guard_name'), $guard->value);
+        return $query->where($this->qualifyColumn('guard_name'), $guard instanceof GuardEnum ? $guard->value : $guard);
     }
 
     /**
      * Apply the view rule to permission names: create, edit or delete also grants view,
      * and removing view from a module the role could view removes the module's other actions.
-     *
-     * @param  list<string>  $names
-     * @return list<string>
      */
-    public function applyViewRule(array $names): array
+    public function applyViewRule(array $names)
     {
         $current = $this->permissions->pluck('name');
         $result = [];

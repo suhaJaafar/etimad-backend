@@ -21,7 +21,7 @@ class RoleResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
-            'is_locked' => $this->is_locked,
+            'is_locked' => (bool) $this->is_locked,
             'users_count' => $this->whenCounted('users'),
             'permissions' => $this->permissions->sortBy('id')->pluck('name')->values(),
         ];

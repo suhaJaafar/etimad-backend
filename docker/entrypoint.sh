@@ -9,6 +9,12 @@ if [ -z "$APP_KEY" ]; then
     export APP_KEY="$(cat storage/app.key)"
 fi
 
+# JWT_SECRET signs the sign-in tokens: the same, so a restart doesn't sign everyone out.
+if [ -z "$JWT_SECRET" ]; then
+    [ -s storage/jwt.key ] || php -r 'echo bin2hex(random_bytes(32));' > storage/jwt.key
+    export JWT_SECRET="$(cat storage/jwt.key)"
+fi
+
 # Cron jobs start with an empty environment: give them the container's variables.
 printenv | grep -vE '^(HOME|PATH|PWD|SHLVL|HOSTNAME|TERM|_)=' \
     | while IFS='=' read -r k v; do printf 'export %s=%q\n' "$k" "$v"; done > /etc/container.env

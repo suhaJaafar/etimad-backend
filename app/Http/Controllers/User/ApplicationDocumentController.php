@@ -2,16 +2,16 @@
 
 namespace App\Http\Controllers\User;
 
-use App\Domain\Applications\Queries\FindMyApplication;
-use App\Domain\Documents\Actions\RemoveDocumentFile;
-use App\Domain\Documents\Actions\UploadDocumentFiles;
-use App\Domain\Documents\Queries\FindApplicationDocument;
-use App\Domain\Documents\Queries\FindDocumentFile;
 use App\Http\Controllers\Controller;
+use App\Http\Modules\Applications\Queries\FindMyApplicationQuery;
+use App\Http\Modules\Documents\Actions\RemoveDocumentFileAction;
+use App\Http\Modules\Documents\Actions\UploadDocumentFilesAction;
+use App\Http\Modules\Documents\DTOs\UploadDocumentFilesData;
+use App\Http\Modules\Documents\Queries\FindApplicationDocumentByIdQuery;
+use App\Http\Modules\Documents\Queries\FindDocumentFileByIdQuery;
 use App\Http\Requests\UploadDocumentFilesRequest;
-use App\Models\DocumentType;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The applicant's documents: upload the pages and sides of each, and take a file off one that waits for review.
@@ -19,20 +19,28 @@ use Illuminate\Http\Request;
  */
 class ApplicationDocumentController extends Controller
 {
-    public function store(UploadDocumentFilesRequest $request, FindMyApplication $findMyApplication, UploadDocumentFiles $uploadFiles): JsonResponse
-    {
-        $application = $findMyApplication->handle($request->user());
-        $uploadFiles->handle($application, DocumentType::findOrFail($request->validated('document_type_id')), $request->file('files'));
+    public function __construct(
+        private readonly FindMyApplicationQuery $findMyApplicationQuery,
+        private readonly FindApplicationDocumentByIdQuery $findApplicationDocumentByIdQuery,
+        private readonly FindDocumentFileByIdQuery $findDocumentFileByIdQuery,
+        private readonly UploadDocumentFilesAction $uploadDocumentFilesAction,
+        private readonly RemoveDocumentFileAction $removeDocumentFileAction,
+    ) {}
 
-        return $this->success(ApplicationController::details($application), __('Document uploaded successfully.'), 201);
+    public function store(UploadDocumentFilesRequest $request)
+    {
+        $application = $this->findMyApplicationQuery->execute($request->user());
+        $this->uploadDocumentFilesAction->execute($application, UploadDocumentFilesData::fromArray($request->validated()));
+
+        return response()->json(['message' => __('Document uploaded successfully.'), 'data' => ApplicationController::details($application)], Response::HTTP_CREATED);
     }
 
-    public function destroyFile(Request $request, string $documentId, string $fileId, FindMyApplication $findMyApplication, FindApplicationDocument $findDocument, FindDocumentFile $findFile, RemoveDocumentFile $removeFile): JsonResponse
+    public function destroyFile(Request $request, int $documentId, int $fileId)
     {
-        $application = $findMyApplication->handle($request->user());
-        $document = $findDocument->handle($application, $documentId);
-        $removeFile->handle($application, $document, $findFile->handle($document, $fileId));
+        $application = $this->findMyApplicationQuery->execute($request->user());
+        $document = $this->findApplicationDocumentByIdQuery->execute($application, $documentId);
+        $this->removeDocumentFileAction->execute($application, $document, $this->findDocumentFileByIdQuery->execute($document, $fileId));
 
-        return $this->success(ApplicationController::details($application), __('File removed successfully.'));
+        return response()->json(['message' => __('File removed successfully.'), 'data' => ApplicationController::details($application)]);
     }
 }

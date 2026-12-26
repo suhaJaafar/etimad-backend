@@ -1,14 +1,14 @@
 <?php
 
-use App\Enums\ApplicationStatus;
-use App\Enums\DocumentStatus;
-use App\Enums\RejectionReason;
+use App\ApplicationStatusEnum;
+use App\DocumentStatusEnum;
 use App\Models\Application;
 use App\Models\ApplicationDocument;
 use App\Models\ApplicationDocumentFile;
 use App\Models\DocumentType;
 use App\Notifications\ApplicationCompleted;
 use App\Notifications\DocumentRejected;
+use App\RejectionReasonEnum;
 use App\Services\DocumentFileService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Exceptions;
@@ -23,7 +23,7 @@ it('uploads the scans of a paper on the applicant\'s behalf, privately, for revi
     Storage::fake(DocumentFileService::DISK);
     $admin = adminWith(['applications.edit']);
     $lease = DocumentType::factory()->create(['name' => 'Lease']);
-    $application = Application::factory()->submitted(ApplicationStatus::Incomplete)->create();
+    $application = Application::factory()->submitted(ApplicationStatusEnum::Incomplete)->create();
 
     $this->actingAs($admin, 'admin')->postJson("/api/admin/applications/{$application->id}/documents", [
         'document_type_id' => $lease->id,
@@ -31,8 +31,8 @@ it('uploads the scans of a paper on the applicant\'s behalf, privately, for revi
     ])
         ->assertCreated()
         ->assertJsonPath('message', 'Document uploaded successfully.')
-        ->assertJsonPath('data.status', ApplicationStatus::UnderReview->value)
-        ->assertJsonPath('data.documents.0.document.status', DocumentStatus::Pending->value)
+        ->assertJsonPath('data.status', ApplicationStatusEnum::UnderReview->value)
+        ->assertJsonPath('data.documents.0.document.status', DocumentStatusEnum::Pending->value)
         ->assertJsonPath('data.documents.0.document.files.*.name', ['page-1.pdf', 'page-2.jpg'])
         ->assertJsonPath('data.missing_documents', []);
 
@@ -99,15 +99,15 @@ it('adds files to a document waiting for review, up to ten', function () {
 
 it('replaces the files of a rejected document, which then waits for review again', function () {
     Storage::fake(DocumentFileService::DISK);
-    $application = Application::factory()->submitted(ApplicationStatus::Incomplete)->create();
+    $application = Application::factory()->submitted(ApplicationStatusEnum::Incomplete)->create();
     $document = ApplicationDocument::factory()->for($application)->rejected()->create(['rejection_note' => 'The stamp is missing.']);
     $old = ApplicationDocumentFile::factory()->for($document, 'document')->create(['path' => "applications/{$application->id}/{$document->id}/old.pdf"]);
     Storage::disk(DocumentFileService::DISK)->put($old->path, '%PDF-1.4');
 
     $this->actingAs(adminWith(['applications.edit']), 'admin')->postJson("/api/admin/applications/{$application->id}/documents", ['document_type_id' => $document->document_type_id, 'files' => [scan('stamped.pdf')]])
         ->assertCreated()
-        ->assertJsonPath('data.status', ApplicationStatus::UnderReview->value)
-        ->assertJsonPath('data.documents.0.document.status', DocumentStatus::Pending->value)
+        ->assertJsonPath('data.status', ApplicationStatusEnum::UnderReview->value)
+        ->assertJsonPath('data.documents.0.document.status', DocumentStatusEnum::Pending->value)
         ->assertJsonPath('data.documents.0.document.rejection_reason', null)
         ->assertJsonPath('data.documents.0.document.rejection_note', null)
         ->assertJsonPath('data.documents.0.document.files.*.name', ['stamped.pdf']);
@@ -120,7 +120,7 @@ it('keeps a rejected document as it was when the disk can\'t store the new files
     Exceptions::fake();
     $disk = Storage::fake(DocumentFileService::DISK);
     $admin = adminWith(['applications.view', 'applications.edit']);
-    $application = Application::factory()->submitted(ApplicationStatus::Incomplete)->create();
+    $application = Application::factory()->submitted(ApplicationStatusEnum::Incomplete)->create();
     $document = ApplicationDocument::factory()->for($application)->rejected()->create();
     $old = ApplicationDocumentFile::factory()->for($document, 'document')->create(['path' => "applications/{$application->id}/{$document->id}/old.pdf"]);
     $disk->put($old->path, '%PDF-1.4');
@@ -137,13 +137,13 @@ it('keeps a rejected document as it was when the disk can\'t store the new files
         ->assertInternalServerError();
 
     Exceptions::assertReported(fn (RuntimeException $e) => str_contains($e->getMessage(), "applications/{$application->id}/{$document->id}"));
-    expect($document->fresh()->status)->toBe(DocumentStatus::Rejected)
+    expect($document->fresh()->status)->toBe(DocumentStatusEnum::Rejected->value)
         ->and($document->files()->pluck('path')->all())->toBe([$old->path])
         ->and($disk->allFiles('applications'))->toBe([$old->path]);
 
     $this->actingAs($admin, 'admin')->getJson("/api/admin/applications/{$application->id}")
         ->assertOk()
-        ->assertJsonPath('data.status', ApplicationStatus::Incomplete->value);
+        ->assertJsonPath('status', ApplicationStatusEnum::Incomplete->value);
 });
 
 it('refuses to change a verified document', function () {
@@ -158,7 +158,7 @@ it('refuses to change a verified document', function () {
 it('removes a file uploaded by mistake, and the document with its last file', function () {
     Storage::fake(DocumentFileService::DISK);
     $admin = adminWith(['applications.edit']);
-    $application = Application::factory()->submitted(ApplicationStatus::UnderReview)->create();
+    $application = Application::factory()->submitted(ApplicationStatusEnum::UnderReview)->create();
     $document = ApplicationDocument::factory()->for($application)->create();
     [$front, $back] = ApplicationDocumentFile::factory()->count(2)->for($document, 'document')
         ->sequence(['path' => 'applications/front.jpg', 'sort_order' => 1], ['path' => 'applications/back.jpg', 'sort_order' => 2])
@@ -176,7 +176,7 @@ it('removes a file uploaded by mistake, and the document with its last file', fu
     $remove($front)
         ->assertOk()
         ->assertJsonPath('data.documents.0.document', null)
-        ->assertJsonPath('data.status', ApplicationStatus::Incomplete->value);
+        ->assertJsonPath('data.status', ApplicationStatusEnum::Incomplete->value);
 
     expect(ApplicationDocument::find($document->id))->toBeNull();
 });
@@ -204,14 +204,14 @@ it('verifies a document with the date it expires on, and tells the applicant onc
     $this->travelTo('2027-01-10 09:00');
     $admin = adminWith(['applications.review']);
     $license = DocumentType::factory()->expiring()->create();
-    $application = Application::factory()->submitted(ApplicationStatus::UnderReview)->create();
+    $application = Application::factory()->submitted(ApplicationStatusEnum::UnderReview)->create();
     $document = ApplicationDocument::factory()->for($application)->for($license)->create();
 
     $this->actingAs($admin, 'admin')->postJson("/api/admin/applications/{$application->id}/documents/{$document->id}/verify", ['expires_on' => '2027-12-31'])
         ->assertOk()
         ->assertJsonPath('message', 'Document verified.')
-        ->assertJsonPath('data.status', ApplicationStatus::Complete->value)
-        ->assertJsonPath('data.documents.0.document.status', DocumentStatus::Verified->value)
+        ->assertJsonPath('data.status', ApplicationStatusEnum::Complete->value)
+        ->assertJsonPath('data.documents.0.document.status', DocumentStatusEnum::Verified->value)
         ->assertJsonPath('data.documents.0.document.expires_on', '2027-12-31')
         ->assertJsonPath('data.documents.0.document.reviewed_by', ['id' => $admin->id, 'name' => $admin->name]);
 
@@ -226,7 +226,7 @@ it('needs the expiry date of a document that expires, and refuses one already pa
         ->assertUnprocessable()
         ->assertJsonValidationErrors($errors);
 
-    expect($document->fresh()->status)->toBe(DocumentStatus::Pending);
+    expect($document->fresh()->status)->toBe(DocumentStatusEnum::Pending->value);
 })->with([
     'no date' => [[], ['expires_on' => 'Enter the date this document expires on.']],
     'yesterday' => [['expires_on' => '2027-01-09'], ['expires_on' => 'This document has already expired. Reject it instead.']],
@@ -244,15 +244,15 @@ it('rejects a document with the reason, and tells the applicant what to fix', fu
     Notification::fake();
     $admin = adminWith(['applications.review']);
     $lease = DocumentType::factory()->create(['name' => 'عقد الإيجار']);
-    $application = Application::factory()->submitted(ApplicationStatus::UnderReview)->create();
+    $application = Application::factory()->submitted(ApplicationStatusEnum::UnderReview)->create();
     $document = ApplicationDocument::factory()->for($application)->for($lease)->create();
 
-    $this->actingAs($admin, 'admin')->postJson("/api/admin/applications/{$application->id}/documents/{$document->id}/reject", ['reason' => RejectionReason::Other->value, 'note' => 'غير مختوم من مكتب الدلالية.'])
+    $this->actingAs($admin, 'admin')->postJson("/api/admin/applications/{$application->id}/documents/{$document->id}/reject", ['reason' => RejectionReasonEnum::Other->value, 'note' => 'غير مختوم من مكتب الدلالية.'])
         ->assertOk()
         ->assertJsonPath('message', 'Document rejected.')
-        ->assertJsonPath('data.status', ApplicationStatus::Incomplete->value)
-        ->assertJsonPath('data.documents.0.document.status', DocumentStatus::Rejected->value)
-        ->assertJsonPath('data.documents.0.document.rejection_reason', RejectionReason::Other->value)
+        ->assertJsonPath('data.status', ApplicationStatusEnum::Incomplete->value)
+        ->assertJsonPath('data.documents.0.document.status', DocumentStatusEnum::Rejected->value)
+        ->assertJsonPath('data.documents.0.document.rejection_reason', RejectionReasonEnum::Other->value)
         ->assertJsonPath('data.missing_documents.0.name', 'عقد الإيجار');
 
     Notification::assertSentTo($application->user, DocumentRejected::class, function (DocumentRejected $notification) use ($application, $document) {
@@ -272,7 +272,7 @@ it('needs a known reason, and a note when the reason is "other"', function (arra
 })->with([
     'no reason' => [[], ['reason']],
     'an unknown reason' => [['reason' => 9], ['reason']],
-    'other without a note' => [['reason' => RejectionReason::Other->value], ['note' => 'Say what is wrong with the document.']],
+    'other without a note' => [['reason' => RejectionReasonEnum::Other->value], ['note' => 'Say what is wrong with the document.']],
 ]);
 
 it('lets the staff correct a review, but not review an expired document or the documents of a draft', function () {
@@ -285,22 +285,22 @@ it('lets the staff correct a review, but not review an expired document or the d
     $review = fn (string $action, ApplicationDocument $document, array $payload = []) => $this->actingAs($admin, 'admin')
         ->postJson("/api/admin/applications/{$document->application_id}/documents/{$document->id}/{$action}", $payload);
 
-    $review('reject', $verified, ['reason' => RejectionReason::Unclear->value])->assertOk();
+    $review('reject', $verified, ['reason' => RejectionReasonEnum::Unclear->value])->assertOk();
     $review('verify', $rejected)->assertOk();
     $review('verify', $expired)->assertConflict()->assertJsonPath('message', 'Only a document waiting for review or rejected can be verified.');
-    $review('reject', $expired, ['reason' => RejectionReason::Unclear->value])->assertConflict()->assertJsonPath('message', 'Only a document waiting for review or verified can be rejected.');
+    $review('reject', $expired, ['reason' => RejectionReasonEnum::Unclear->value])->assertConflict()->assertJsonPath('message', 'Only a document waiting for review or verified can be rejected.');
     $review('verify', $ofDraft)->assertConflict()->assertJsonPath('message', "This application is not submitted yet, so its documents can't be reviewed.");
 
-    expect($verified->fresh()->status)->toBe(DocumentStatus::Rejected)
-        ->and($rejected->fresh()->status)->toBe(DocumentStatus::Verified)
-        ->and($ofDraft->fresh()->status)->toBe(DocumentStatus::Pending);
+    expect($verified->fresh()->status)->toBe(DocumentStatusEnum::Rejected->value)
+        ->and($rejected->fresh()->status)->toBe(DocumentStatusEnum::Verified->value)
+        ->and($ofDraft->fresh()->status)->toBe(DocumentStatusEnum::Pending->value);
 });
 
 it('reviews the documents of an application without an account without notifying anyone', function () {
     Notification::fake();
     $document = ApplicationDocument::factory()->for(Application::factory()->walkIn())->create();
 
-    $this->actingAs(adminWith(['applications.review']), 'admin')->postJson("/api/admin/applications/{$document->application_id}/documents/{$document->id}/reject", ['reason' => RejectionReason::Unclear->value])
+    $this->actingAs(adminWith(['applications.review']), 'admin')->postJson("/api/admin/applications/{$document->application_id}/documents/{$document->id}/reject", ['reason' => RejectionReasonEnum::Unclear->value])
         ->assertOk();
 
     Notification::assertNothingSent();

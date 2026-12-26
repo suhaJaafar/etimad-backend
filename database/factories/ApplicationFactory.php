@@ -2,9 +2,9 @@
 
 namespace Database\Factories;
 
-use App\Enums\ApplicantType;
-use App\Enums\ApplicationSource;
-use App\Enums\ApplicationStatus;
+use App\ApplicantTypeEnum;
+use App\ApplicationSourceEnum;
+use App\ApplicationStatusEnum;
 use App\Models\Admin;
 use App\Models\Application;
 use App\Models\Governorate;
@@ -25,9 +25,9 @@ class ApplicationFactory extends Factory
     {
         return [
             'user_id' => User::factory(),
-            'type' => ApplicantType::Company,
-            'source' => ApplicationSource::Portal,
-            'status' => ApplicationStatus::Draft,
+            'type' => ApplicantTypeEnum::Company->value,
+            'source' => ApplicationSourceEnum::Portal->value,
+            'status' => ApplicationStatusEnum::Draft->value,
             'name' => fake()->company(),
             'owner_name' => fake()->name(),
             'phone' => '+96477'.fake()->unique()->numerify('########'),
@@ -44,17 +44,17 @@ class ApplicationFactory extends Factory
     public function office(): static
     {
         return $this->state(fn (array $attributes) => [
-            'type' => ApplicantType::Office,
+            'type' => ApplicantTypeEnum::Office->value,
         ]);
     }
 
     /**
      * Indicate that the applicant submitted it; the status is what its documents give it.
      */
-    public function submitted(ApplicationStatus $status = ApplicationStatus::Incomplete): static
+    public function submitted(ApplicationStatusEnum $status = ApplicationStatusEnum::Incomplete): static
     {
         return $this->state(fn (array $attributes) => [
-            'status' => $status,
+            'status' => $status->value,
             'submitted_at' => now(),
         ]);
     }
@@ -66,7 +66,7 @@ class ApplicationFactory extends Factory
     {
         return $this->submitted()->state(fn (array $attributes) => [
             'user_id' => null,
-            'source' => ApplicationSource::WalkIn,
+            'source' => ApplicationSourceEnum::WalkIn->value,
             'created_by_admin_id' => Admin::factory(),
         ]);
     }

@@ -2,7 +2,7 @@
 
 namespace Database\Seeders;
 
-use App\Enums\Guard;
+use App\GuardEnum;
 use App\Models\Role;
 use Illuminate\Database\Seeder;
 
@@ -45,13 +45,13 @@ class AdminRoleSeeder extends Seeder
     {
         foreach (self::ROLES as $name => $definition) {
             $role = Role::firstOrCreate(
-                ['name' => $name, 'guard_name' => Guard::Admin->value],
+                ['name' => $name, 'guard_name' => GuardEnum::Admin->value],
                 ['is_locked' => $definition['locked']],
             );
 
             // Grant permissions only once, so reseeding never overrides changes made by the admin team.
             if ($role->wasRecentlyCreated) {
-                $role->givePermissionTo(PermissionSeeder::namesFor(Guard::Admin, $definition['permissions']));
+                $role->givePermissionTo(PermissionSeeder::namesFor(GuardEnum::Admin, $definition['permissions']));
             }
         }
     }

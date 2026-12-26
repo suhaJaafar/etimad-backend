@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\ApplicationDocument;
 use App\Notifications\Concerns\StoredInApp;
+use App\RejectionReasonEnum;
 use Illuminate\Notifications\Notification;
 
 /**
@@ -22,7 +23,7 @@ class DocumentRejected extends Notification
 
     protected function body(): string
     {
-        $body = __(':document was rejected: :reason.', ['document' => $this->document->documentType->name, 'reason' => $this->document->rejection_reason->label()]);
+        $body = __(':document was rejected: :reason.', ['document' => $this->document->documentType->name, 'reason' => RejectionReasonEnum::from((int) $this->document->rejection_reason)->label()]);
 
         return $this->document->rejection_note ? "{$body} {$this->document->rejection_note}" : $body;
     }

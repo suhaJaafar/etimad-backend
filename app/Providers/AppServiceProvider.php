@@ -2,7 +2,7 @@
 
 namespace App\Providers;
 
-use App\Enums\Guard;
+use App\GuardEnum;
 use App\Models\Admin;
 use App\Models\Application;
 use App\Models\ApplicationDocument;
@@ -24,8 +24,6 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
-use Laravel\Sanctum\PersonalAccessToken;
-use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -66,16 +64,11 @@ class AppServiceProvider extends ServiceProvider
             return null;
         });
 
-        // A deactivated account can't use any token, so it can't sign in until it is activated again.
-        Sanctum::authenticateAccessTokensUsing(
-            fn (PersonalAccessToken $token, bool $isValid): bool => $isValid && ($token->tokenable?->is_active ?? true),
-        );
-
         // The API renders no pages: reset links point at the frontend's reset-password page of the account's guard.
         ResetPassword::createUrlUsing(function (Admin|User $account, string $token): string {
             $query = http_build_query(['token' => $token, 'email' => $account->getEmailForPasswordReset()]);
 
-            return rtrim(config('app.frontend_url'), '/').Guard::of($account)->resetPasswordPath().'?'.$query;
+            return rtrim(config('app.frontend_url'), '/').GuardEnum::of($account)->resetPasswordPath().'?'.$query;
         });
 
         Password::defaults(fn () => Password::min(8)->letters()->numbers());

@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\RejectionReason;
+use App\RejectionReasonEnum;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -18,8 +18,8 @@ class RejectDocumentRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'reason' => ['required', Rule::enum(RejectionReason::class)],
-            'note' => ['required_if:reason,'.RejectionReason::Other->value, 'nullable', 'string', 'max:500'],
+            'reason' => ['required', Rule::enum(RejectionReasonEnum::class)],
+            'note' => ['required_if:reason,'.RejectionReasonEnum::Other->value, 'nullable', 'string', 'max:500'],
         ];
     }
 

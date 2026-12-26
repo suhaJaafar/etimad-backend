@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\Guard;
+use App\GuardEnum;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -24,7 +24,7 @@ class StoreAdminRequest extends FormRequest
             'role_id' => [
                 'required',
                 'integer',
-                Rule::exists('roles', 'id')->where('guard_name', Guard::Admin->value)->where('is_locked', false),
+                Rule::exists('roles', 'id')->where('guard_name', GuardEnum::Admin->value)->where('is_locked', false),
             ],
         ];
     }

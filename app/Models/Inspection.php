@@ -3,12 +3,9 @@
 namespace App\Models;
 
 use App\Models\Concerns\Auditable;
-use Database\Factories\InspectionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * The site inspection of an application: the date the staff set and the inspector who goes, then the report, which
@@ -17,67 +14,56 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['inspector_admin_id', 'scheduled_by_admin_id', 'scheduled_at', 'recommended', 'notes', 'reported_at'])]
 class Inspection extends Model
 {
-    /** @use HasFactory<InspectionFactory> */
     use Auditable, HasFactory;
-
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
-    protected function casts(): array
-    {
-        return [
-            'scheduled_at' => 'datetime',
-            'recommended' => 'boolean',
-            'reported_at' => 'datetime',
-        ];
-    }
 
     /**
      * How many photos one visit takes.
      */
-    public static function maxPhotos(): int
+    public static function maxPhotos()
     {
-        return config('etimad.inspection_max_photos');
+        return (int) config('etimad.inspection_max_photos');
     }
 
-    /**
-     * @return BelongsTo<Application, $this>
-     */
-    public function application(): BelongsTo
+    public function application()
     {
         return $this->belongsTo(Application::class);
     }
 
-    /**
-     * The staff member who goes to the site.
-     *
-     * @return BelongsTo<Admin, $this>
-     */
-    public function inspector(): BelongsTo
+    public function inspector()
     {
         return $this->belongsTo(Admin::class, 'inspector_admin_id');
     }
 
-    /**
-     * @return BelongsTo<Admin, $this>
-     */
-    public function scheduledBy(): BelongsTo
+    public function scheduledBy()
     {
         return $this->belongsTo(Admin::class, 'scheduled_by_admin_id');
     }
 
-    /**
-     * @return HasMany<InspectionPhoto, $this>
-     */
-    public function photos(): HasMany
+    public function photos()
     {
         return $this->hasMany(InspectionPhoto::class)->orderBy('sort_order')->orderBy('id');
     }
 
-    public function isReported(): bool
+    public function isReported()
     {
         return $this->reported_at !== null;
+    }
+
+    public function scopeInspectorId($query, $inspectorId = null)
+    {
+        if (! $inspectorId) {
+            return $query;
+        }
+
+        return $query->where('inspector_admin_id', $inspectorId);
+    }
+
+    public function scopeReported($query, $reported = null)
+    {
+        if ($reported === null || $reported === '') {
+            return $query;
+        }
+
+        return filter_var($reported, FILTER_VALIDATE_BOOLEAN) ? $query->whereNotNull('reported_at') : $query->whereNull('reported_at');
     }
 }

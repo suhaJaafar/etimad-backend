@@ -1,6 +1,6 @@
 <?php
 
-use App\Enums\Guard;
+use App\GuardEnum;
 use App\Models\Role;
 use Database\Seeders\AdminRoleSeeder;
 use Database\Seeders\PermissionSeeder;
@@ -8,10 +8,10 @@ use Database\Seeders\PermissionSeeder;
 it('seeds a locked Super Admin role with every admin permission, only once', function () {
     $this->seed([PermissionSeeder::class, AdminRoleSeeder::class]);
 
-    $owner = Role::query()->forGuard(Guard::Admin)->firstWhere('name', 'Super Admin');
+    $owner = Role::query()->forGuard(GuardEnum::Admin)->firstWhere('name', 'Super Admin');
 
-    expect($owner->is_locked)->toBeTrue()
-        ->and($owner->permissions->pluck('name')->sort()->values()->all())->toBe(collect(PermissionSeeder::namesFor(Guard::Admin, '*'))->sort()->values()->all());
+    expect($owner->is_locked)->toBeTruthy()
+        ->and($owner->permissions->pluck('name')->sort()->values()->all())->toBe(collect(PermissionSeeder::namesFor(GuardEnum::Admin, '*'))->sort()->values()->all());
 
     $owner->revokePermissionTo('users.delete');
     $this->seed(AdminRoleSeeder::class);
@@ -23,9 +23,9 @@ it('seeds a locked Super Admin role with every admin permission, only once', fun
 it('seeds the working roles with only what their job needs', function (string $name, array $permissions) {
     $this->seed([PermissionSeeder::class, AdminRoleSeeder::class]);
 
-    $role = Role::query()->forGuard(Guard::Admin)->firstWhere('name', $name);
+    $role = Role::query()->forGuard(GuardEnum::Admin)->firstWhere('name', $name);
 
-    expect($role->is_locked)->toBeFalse()
+    expect($role->is_locked)->toBeFalsy()
         ->and($role->permissions->pluck('name')->sort()->values()->all())->toBe($permissions);
 })->with([
     'the officer takes in, reviews and schedules' => ['Registration Officer', [

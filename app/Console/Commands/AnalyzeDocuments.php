@@ -2,9 +2,9 @@
 
 namespace App\Console\Commands;
 
-use App\Domain\Documents\Actions\QueueDocumentAnalysis;
-use App\Enums\AnalysisStatus;
-use App\Enums\DocumentStatus;
+use App\AnalysisStatusEnum;
+use App\DocumentStatusEnum;
+use App\Http\Modules\Documents\Actions\QueueDocumentAnalysisAction;
 use App\Models\ApplicationDocument;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -17,16 +17,16 @@ class AnalyzeDocuments extends Command
     /**
      * Execute the console command.
      */
-    public function handle(QueueDocumentAnalysis $queueAnalysis): int
+    public function handle(QueueDocumentAnalysisAction $queueAnalysis): int
     {
         $documents = ApplicationDocument::query()
-            ->where('status', DocumentStatus::Pending)
+            ->where('status', DocumentStatusEnum::Pending->value)
             ->unless($this->option('all'), fn ($query) => $query->where(fn ($unchecked) => $unchecked
                 ->whereNull('analysis_status')
-                ->orWhere('analysis_status', AnalysisStatus::Failed)))
+                ->orWhere('analysis_status', AnalysisStatusEnum::Failed->value)))
             ->get();
 
-        $documents->each(fn (ApplicationDocument $document) => $queueAnalysis->handle($document));
+        $documents->each(fn (ApplicationDocument $document) => $queueAnalysis->execute($document));
 
         $this->info("{$documents->count()} document(s) queued for checking.");
 

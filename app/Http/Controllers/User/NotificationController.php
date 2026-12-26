@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers\User;
 
-use App\Domain\Notifications\Actions\MarkNotificationsRead;
-use App\Domain\Notifications\Queries\ListNotifications;
 use App\Http\Controllers\Controller;
+use App\Http\Modules\Notifications\Actions\MarkNotificationsReadAction;
+use App\Http\Modules\Notifications\DTOs\NotificationListData;
+use App\Http\Modules\Notifications\Queries\ListNotificationsQuery;
 use App\Http\Resources\NotificationResource;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
@@ -14,28 +14,35 @@ use Illuminate\Http\Request;
  */
 class NotificationController extends Controller
 {
-    public function index(Request $request, ListNotifications $listNotifications): JsonResponse
+    public function __construct(
+        private readonly ListNotificationsQuery $listNotificationsQuery,
+        private readonly MarkNotificationsReadAction $markNotificationsReadAction,
+    ) {}
+
+    public function index(Request $request)
     {
-        return $this->success(NotificationResource::collection($listNotifications->handle($request->user(), min(max($request->integer('per_page', 20), 1), 100)))
-            ->additional(['meta' => ['unread_count' => $request->user()->unreadNotifications()->count()]]));
+        $notifications = $this->listNotificationsQuery->execute($request->user(), NotificationListData::fromArray($request->query()));
+
+        return NotificationResource::collection($notifications)
+            ->additional(['meta' => ['unread_count' => $request->user()->unreadNotifications()->count()]]);
     }
 
-    public function unreadCount(Request $request): JsonResponse
+    public function unreadCount(Request $request)
     {
-        return $this->success(['unread_count' => $request->user()->unreadNotifications()->count()]);
+        return response()->json(['unread_count' => $request->user()->unreadNotifications()->count()]);
     }
 
-    public function read(Request $request, string $id, MarkNotificationsRead $markRead): JsonResponse
+    public function read(Request $request, string $id)
     {
-        $markRead->handle($request->user(), $id);
+        $this->markNotificationsReadAction->execute($request->user(), $id);
 
-        return $this->success(message: __('Marked as read.'));
+        return response()->json(['message' => __('Marked as read.')]);
     }
 
-    public function readAll(Request $request, MarkNotificationsRead $markRead): JsonResponse
+    public function readAll(Request $request)
     {
-        $count = $markRead->handle($request->user());
+        $count = $this->markNotificationsReadAction->execute($request->user());
 
-        return $this->success(['marked' => $count], __('All notifications marked as read.'));
+        return response()->json(['message' => __('All notifications marked as read.'), 'marked' => $count]);
     }
 }

@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Models\ApplicationDocument;
 use App\Notifications\Concerns\StoredInApp;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\Date;
 
 /**
  * A verified document passed its expiry date; the applicant has to upload a valid one.
@@ -22,7 +23,7 @@ class DocumentExpired extends Notification
 
     protected function body(): string
     {
-        return __(':document expired on :date. Upload a valid one to keep your application complete.', ['document' => $this->document->documentType->name, 'date' => $this->document->expires_on->toDateString()]);
+        return __(':document expired on :date. Upload a valid one to keep your application complete.', ['document' => $this->document->documentType->name, 'date' => Date::parse($this->document->expires_on)->toDateString()]);
     }
 
     /**

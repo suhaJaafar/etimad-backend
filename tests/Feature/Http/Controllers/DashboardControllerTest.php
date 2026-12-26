@@ -1,6 +1,6 @@
 <?php
 
-use App\Enums\ApplicationStatus;
+use App\ApplicationStatusEnum;
 use App\Models\Application;
 use App\Models\ApplicationDocument;
 use App\Models\DocumentType;
@@ -17,31 +17,31 @@ beforeEach(function () {
 it('counts the applications in each status and of each type, for a type or a governorate', function () {
     $basra = Governorate::factory()->create();
     Application::factory()->create();
-    Application::factory()->submitted(ApplicationStatus::Complete)->create(['governorate_id' => $basra->id]);
-    Application::factory()->office()->submitted(ApplicationStatus::Approved)->create();
-    Application::factory()->office()->submitted(ApplicationStatus::Approved)->create(['governorate_id' => $basra->id]);
+    Application::factory()->submitted(ApplicationStatusEnum::Complete)->create(['governorate_id' => $basra->id]);
+    Application::factory()->office()->submitted(ApplicationStatusEnum::Approved)->create();
+    Application::factory()->office()->submitted(ApplicationStatusEnum::Approved)->create(['governorate_id' => $basra->id]);
 
     $this->actingAs($this->manager, 'admin')->getJson('/api/admin/dashboard')
         ->assertOk()
-        ->assertJsonPath('data.total', 4)
-        ->assertJsonPath('data.by_status', [1 => 1, 2 => 0, 3 => 0, 4 => 1, 5 => 0, 6 => 0, 7 => 0, 8 => 2, 9 => 0])
-        ->assertJsonPath('data.by_type', [1 => 2, 2 => 2])
-        ->assertJsonPath('data.late_after_days', 7);
+        ->assertJsonPath('total', 4)
+        ->assertJsonPath('by_status', [1 => 1, 2 => 0, 3 => 0, 4 => 1, 5 => 0, 6 => 0, 7 => 0, 8 => 2, 9 => 0])
+        ->assertJsonPath('by_type', [1 => 2, 2 => 2])
+        ->assertJsonPath('late_after_days', 7);
 
-    $this->actingAs($this->manager, 'admin')->getJson('/api/admin/dashboard?type=2')->assertJsonPath('data.total', 2);
+    $this->actingAs($this->manager, 'admin')->getJson('/api/admin/dashboard?type=2')->assertJsonPath('total', 2);
     $this->actingAs($this->manager, 'admin')->getJson("/api/admin/dashboard?governorate_id={$basra->id}")
-        ->assertJsonPath('data.total', 2)
-        ->assertJsonPath('data.by_type', [1 => 1, 2 => 1]);
+        ->assertJsonPath('total', 2)
+        ->assertJsonPath('by_type', [1 => 1, 2 => 1]);
 });
 
 it('counts an application late once it has waited at a stage for the configured days', function () {
     Application::factory()->create();
-    Application::factory()->submitted(ApplicationStatus::Incomplete)->create();
-    ApplicationDocument::factory()->for(Application::factory()->submitted(ApplicationStatus::UnderReview))->create();
-    Application::factory()->submitted(ApplicationStatus::Complete)->create();
-    Application::factory()->submitted(ApplicationStatus::AwaitingDecision)->create();
-    Application::factory()->submitted(ApplicationStatus::Approved)->create();
-    $late = fn () => $this->actingAs($this->manager, 'admin')->getJson('/api/admin/dashboard')->assertOk()->json('data.late');
+    Application::factory()->submitted(ApplicationStatusEnum::Incomplete)->create();
+    ApplicationDocument::factory()->for(Application::factory()->submitted(ApplicationStatusEnum::UnderReview))->create();
+    Application::factory()->submitted(ApplicationStatusEnum::Complete)->create();
+    Application::factory()->submitted(ApplicationStatusEnum::AwaitingDecision)->create();
+    Application::factory()->submitted(ApplicationStatusEnum::Approved)->create();
+    $late = fn () => $this->actingAs($this->manager, 'admin')->getJson('/api/admin/dashboard')->assertOk()->json('late');
 
     $this->travel(7)->days();
     $this->travel(-1)->minutes();
@@ -61,7 +61,7 @@ it('counts an application late once it has waited at a stage for the configured 
 it('counts a visit overdue from the day after it, in Baghdad', function () {
     Inspection::factory()->create(['scheduled_at' => '2027-03-03 07:00']);
     Inspection::factory()->reported()->create(['scheduled_at' => '2027-03-03 07:00']);
-    $overdue = fn () => $this->actingAs($this->manager, 'admin')->getJson('/api/admin/dashboard')->json('data.late.reasons.inspection_overdue');
+    $overdue = fn () => $this->actingAs($this->manager, 'admin')->getJson('/api/admin/dashboard')->json('late.reasons.inspection_overdue');
 
     $this->travelTo('2027-03-03 20:59'); // 23:59 in Baghdad
     expect($overdue())->toBe(0);
@@ -72,17 +72,17 @@ it('counts a visit overdue from the day after it, in Baghdad', function () {
 
 it('counts the problems of the open applications: a rejected or expired document, a visit not recommended', function () {
     ApplicationDocument::factory()->rejected()->for(Application::factory()->submitted())->create();
-    ApplicationDocument::factory()->expired()->for(Application::factory()->submitted(ApplicationStatus::Approved))->create();
+    ApplicationDocument::factory()->expired()->for(Application::factory()->submitted(ApplicationStatusEnum::Approved))->create();
     $both = Application::factory()->submitted()->create();
     ApplicationDocument::factory()->rejected()->for($both)->create();
     ApplicationDocument::factory()->expired()->for($both)->create();
     Inspection::factory()->reported(recommended: false)->create();
     Inspection::factory()->reported()->create();
     ApplicationDocument::factory()->rejected()->for(Application::factory())->create();
-    ApplicationDocument::factory()->rejected()->for(Application::factory()->submitted(ApplicationStatus::Rejected))->create();
+    ApplicationDocument::factory()->rejected()->for(Application::factory()->submitted(ApplicationStatusEnum::Rejected))->create();
 
     $this->actingAs($this->manager, 'admin')->getJson('/api/admin/dashboard')
-        ->assertJsonPath('data.problems', ['total' => 4, 'problems' => [
+        ->assertJsonPath('problems', ['total' => 4, 'problems' => [
             'rejected_document' => 2, 'expired_document' => 2, 'inspection_not_recommended' => 1,
         ]]);
 });
@@ -97,18 +97,18 @@ it('counts the open applications missing each required document', function () {
     ApplicationDocument::factory()->for($office)->create(['document_type_id' => $lease->id]);
     ApplicationDocument::factory()->rejected()->for(Application::factory()->office()->submitted())->create(['document_type_id' => $chamber->id]);
     Application::factory()->create();
-    Application::factory()->submitted(ApplicationStatus::Rejected)->create();
+    Application::factory()->submitted(ApplicationStatusEnum::Rejected)->create();
 
     $this->actingAs($this->manager, 'admin')->getJson('/api/admin/dashboard')
-        ->assertJsonPath('data.missing_documents.*.document_type.name', ['Lease', 'Chamber licence'])
-        ->assertJsonPath('data.missing_documents.*.count', [2, 2]);
+        ->assertJsonPath('missing_documents.*.document_type.name', ['Lease', 'Chamber licence'])
+        ->assertJsonPath('missing_documents.*.count', [2, 2]);
 });
 
 it('lists exactly the applications each number counts, each with its badges', function () {
     $lease = DocumentType::factory()->create();
-    $incomplete = Application::factory()->submitted(ApplicationStatus::Incomplete)->create();
+    $incomplete = Application::factory()->submitted(ApplicationStatusEnum::Incomplete)->create();
     $rejected = ApplicationDocument::factory()->rejected()->for(Application::factory()->submitted())->create(['document_type_id' => $lease->id])->application;
-    ApplicationDocument::factory()->verified()->for(Application::factory()->submitted(ApplicationStatus::Complete))->create(['document_type_id' => $lease->id]);
+    ApplicationDocument::factory()->verified()->for(Application::factory()->submitted(ApplicationStatusEnum::Complete))->create(['document_type_id' => $lease->id]);
     $this->travel(8)->days();
     $ids = fn (string $query) => $this->actingAs($this->manager, 'admin')->getJson("/api/admin/applications?{$query}")->assertOk()->json('data.*.id');
 

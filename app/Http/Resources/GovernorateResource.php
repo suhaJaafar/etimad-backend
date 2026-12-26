@@ -23,8 +23,8 @@ class GovernorateResource extends JsonResource
             'iso_code' => $this->iso_code,
             'name_ar' => $this->name_ar,
             'name_en' => $this->name_en,
-            'latitude' => $this->latitude,
-            'longitude' => $this->longitude,
+            'latitude' => (float) $this->latitude,
+            'longitude' => (float) $this->longitude,
         ];
     }
 }

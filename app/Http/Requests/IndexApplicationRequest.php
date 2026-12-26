@@ -2,11 +2,11 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\ApplicantType;
-use App\Enums\ApplicationSource;
-use App\Enums\ApplicationStatus;
-use App\Enums\LateReason;
-use App\Enums\Problem;
+use App\ApplicantTypeEnum;
+use App\ApplicationSourceEnum;
+use App\ApplicationStatusEnum;
+use App\LateReasonEnum;
+use App\ProblemEnum;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -22,13 +22,13 @@ class IndexApplicationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'status' => ['nullable', Rule::enum(ApplicationStatus::class)],
-            'type' => ['nullable', Rule::enum(ApplicantType::class)],
-            'source' => ['nullable', Rule::enum(ApplicationSource::class)],
+            'status' => ['nullable', Rule::enum(ApplicationStatusEnum::class)],
+            'type' => ['nullable', Rule::enum(ApplicantTypeEnum::class)],
+            'source' => ['nullable', Rule::enum(ApplicationSourceEnum::class)],
             'governorate_id' => ['nullable', 'integer', Rule::exists('governorates', 'id')],
             'needs_review' => ['nullable', 'boolean'],
-            'late' => ['nullable', Rule::in(['any', ...array_column(LateReason::cases(), 'value')])],
-            'problem' => ['nullable', Rule::in(['any', ...array_column(Problem::cases(), 'value')])],
+            'late' => ['nullable', Rule::in(['any', ...array_column(LateReasonEnum::cases(), 'value')])],
+            'problem' => ['nullable', Rule::in(['any', ...array_column(ProblemEnum::cases(), 'value')])],
             'missing_document_type_id' => ['nullable', 'integer', Rule::exists('document_types', 'id')],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date', 'after_or_equal:from'],

@@ -2,66 +2,77 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Domain\Auth\Actions\ChangePassword;
-use App\Domain\Auth\Actions\Login;
-use App\Domain\Auth\Actions\Logout;
-use App\Domain\Auth\Actions\ResetPassword;
-use App\Domain\Auth\Actions\SendPasswordResetLink;
-use App\Enums\Guard;
+use App\GuardEnum;
 use App\Http\Controllers\Controller;
+use App\Http\Modules\Auth\Actions\ChangePasswordAction;
+use App\Http\Modules\Auth\Actions\LoginAction;
+use App\Http\Modules\Auth\Actions\LogoutAction;
+use App\Http\Modules\Auth\Actions\ResetPasswordAction;
+use App\Http\Modules\Auth\Actions\SendPasswordResetLinkAction;
+use App\Http\Modules\Auth\DTOs\ChangePasswordData;
+use App\Http\Modules\Auth\DTOs\ForgotPasswordData;
+use App\Http\Modules\Auth\DTOs\LoginData;
+use App\Http\Modules\Auth\DTOs\ResetPasswordData;
 use App\Http\Requests\ChangePasswordRequest;
 use App\Http\Requests\ForgotPasswordRequest;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\ResetPasswordRequest;
 use App\Http\Resources\AccessTokenResource;
 use App\Http\Resources\AdminResource;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Admin sign-in by email and password. Admins are created by the platform, never by signing up.
+ * Admin sign-in by email and password (JWT). Admins are created by the platform, never by signing up.
  */
 class AuthController extends Controller
 {
-    private const Guard GUARD = Guard::Admin;
+    private const GuardEnum GUARD = GuardEnum::Admin;
 
-    public function login(LoginRequest $request, Login $login): JsonResponse
+    public function __construct(
+        private readonly LoginAction $loginAction,
+        private readonly LogoutAction $logoutAction,
+        private readonly ChangePasswordAction $changePasswordAction,
+        private readonly SendPasswordResetLinkAction $sendPasswordResetLinkAction,
+        private readonly ResetPasswordAction $resetPasswordAction,
+    ) {}
+
+    public function login(LoginRequest $request)
     {
-        [$token, $admin] = $login->handle(self::GUARD, $request->validated('email'), $request->validated('password'), $request->validated('device_name'));
+        [$token, $admin] = $this->loginAction->execute(LoginData::fromArray($request->validated(), self::GUARD));
 
-        return $this->success(new AccessTokenResource($token, $admin), __('Logged in successfully.'));
+        return response()->json(['message' => __('Logged in successfully.'), 'data' => new AccessTokenResource($token, $admin)]);
     }
 
-    public function logout(Request $request, Logout $logout): JsonResponse
+    public function logout(Request $request)
     {
-        $logout->handle($request->user());
+        $this->logoutAction->execute($request->user());
 
-        return $this->success(message: __('Logged out successfully.'));
+        return response()->json(['message' => __('Logged out successfully.')]);
     }
 
-    public function me(Request $request): JsonResponse
+    public function me(Request $request)
     {
-        return $this->success(new AdminResource($request->user()->load('roles')));
+        return response()->json(new AdminResource($request->user()->load('roles')));
     }
 
-    public function changePassword(ChangePasswordRequest $request, ChangePassword $changePassword): JsonResponse
+    public function changePassword(ChangePasswordRequest $request)
     {
-        $changePassword->handle($request->user(), $request->validated('current_password'), $request->validated('password'));
+        $this->changePasswordAction->execute($request->user(), ChangePasswordData::fromArray($request->validated()));
 
-        return $this->success(message: __('Password changed successfully.'));
+        return response()->json(['message' => __('Password changed successfully.')]);
     }
 
-    public function forgotPassword(ForgotPasswordRequest $request, SendPasswordResetLink $sendResetLink): JsonResponse
+    public function forgotPassword(ForgotPasswordRequest $request)
     {
-        $sendResetLink->handle(self::GUARD, $request->validated('email'));
+        $this->sendPasswordResetLinkAction->execute(ForgotPasswordData::fromArray($request->validated(), self::GUARD));
 
-        return $this->success(message: __('A password reset link was sent to your email.'));
+        return response()->json(['message' => __('A password reset link was sent to your email.')]);
     }
 
-    public function resetPassword(ResetPasswordRequest $request, ResetPassword $resetPassword): JsonResponse
+    public function resetPassword(ResetPasswordRequest $request)
     {
-        $resetPassword->handle(self::GUARD, $request->validated());
+        $this->resetPasswordAction->execute(ResetPasswordData::fromArray($request->validated(), self::GUARD));
 
-        return $this->success(message: __('Password reset successfully.'));
+        return response()->json(['message' => __('Password reset successfully.')]);
     }
 }

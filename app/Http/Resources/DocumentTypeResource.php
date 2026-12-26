@@ -22,11 +22,11 @@ class DocumentTypeResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'description' => $this->description,
-            'applies_to' => $this->applies_to,
-            'is_required' => $this->is_required,
-            'has_expiry' => $this->has_expiry,
-            'sort_order' => $this->sort_order,
-            'is_active' => $this->is_active,
+            'applies_to' => $this->applies_to !== null ? (int) $this->applies_to : null,
+            'is_required' => (bool) $this->is_required,
+            'has_expiry' => (bool) $this->has_expiry,
+            'sort_order' => (int) $this->sort_order,
+            'is_active' => (bool) $this->is_active,
             'documents_count' => $this->whenCounted('documents'),
         ];
     }

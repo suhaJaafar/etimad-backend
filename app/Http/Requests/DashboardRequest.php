@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\ApplicantType;
+use App\ApplicantTypeEnum;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -17,7 +17,7 @@ class DashboardRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'type' => ['nullable', Rule::enum(ApplicantType::class)],
+            'type' => ['nullable', Rule::enum(ApplicantTypeEnum::class)],
             'governorate_id' => ['nullable', 'integer', Rule::exists('governorates', 'id')],
         ];
     }

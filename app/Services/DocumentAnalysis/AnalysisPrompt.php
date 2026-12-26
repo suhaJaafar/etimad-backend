@@ -2,7 +2,7 @@
 
 namespace App\Services\DocumentAnalysis;
 
-use App\Enums\ApplicantType;
+use App\ApplicantTypeEnum;
 use App\Models\ApplicationDocument;
 
 /**
@@ -56,7 +56,7 @@ final class AnalysisPrompt
     public static function question(ApplicationDocument $document, int $images): string
     {
         $type = $document->documentType;
-        $applicant = $document->application->type === ApplicantType::Office ? 'an office' : 'a company';
+        $applicant = (int) $document->application->type === ApplicantTypeEnum::Office->value ? 'an office' : 'a company';
 
         return implode("\n", array_filter([
             "Requested document: {$type->name}.",

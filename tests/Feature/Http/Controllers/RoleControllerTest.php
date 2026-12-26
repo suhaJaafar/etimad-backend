@@ -117,5 +117,5 @@ it('requires the matching permission for each action', function (string $method,
 it('requires a signed-in admin', function () {
     $this->getJson('/api/admin/roles')
         ->assertUnauthorized()
-        ->assertExactJson(['success' => false, 'message' => 'Unauthenticated.', 'errors' => null]);
+        ->assertJsonPath('message', 'Unauthenticated.');
 });

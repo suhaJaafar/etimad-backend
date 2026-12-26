@@ -6,6 +6,7 @@ use App\Models\Admin;
 use App\Models\Inspection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\Date;
 
 /**
  * @mixin Inspection
@@ -22,9 +23,9 @@ class InspectionResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'scheduled_at' => $this->scheduled_at,
+            'scheduled_at' => Date::parse($this->scheduled_at),
             'is_reported' => $this->isReported(),
-            'reported_at' => $this->reported_at,
+            'reported_at' => $this->reported_at ? Date::parse($this->reported_at) : null,
             $this->mergeWhen($request->user() instanceof Admin, fn () => [
                 'application' => $this->whenLoaded('application', fn () => [
                     ...$this->application->only(['id', 'type', 'status', 'name', 'owner_name', 'phone', 'address', 'landmark', 'latitude', 'longitude']),
@@ -32,7 +33,7 @@ class InspectionResource extends JsonResource
                 ]),
                 'inspector' => $this->whenLoaded('inspector', fn () => $this->inspector?->only(['id', 'name'])),
                 'scheduled_by' => $this->whenLoaded('scheduledBy', fn () => $this->scheduledBy?->only(['id', 'name'])),
-                'recommended' => $this->recommended,
+                'recommended' => $this->recommended === null ? null : (bool) $this->recommended,
                 'notes' => $this->notes,
                 'max_photos' => Inspection::maxPhotos(),
                 'photos_count' => $this->whenCounted('photos'),

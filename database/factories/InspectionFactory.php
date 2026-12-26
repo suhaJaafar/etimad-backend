@@ -2,7 +2,7 @@
 
 namespace Database\Factories;
 
-use App\Enums\ApplicationStatus;
+use App\ApplicationStatusEnum;
 use App\Models\Admin;
 use App\Models\Application;
 use App\Models\Inspection;
@@ -21,7 +21,7 @@ class InspectionFactory extends Factory
     public function definition(): array
     {
         return [
-            'application_id' => Application::factory()->submitted(ApplicationStatus::AwaitingInspection),
+            'application_id' => Application::factory()->submitted(ApplicationStatusEnum::AwaitingInspection),
             'inspector_admin_id' => Admin::factory(),
             'scheduled_by_admin_id' => Admin::factory(),
             'scheduled_at' => now()->addDays(fake()->numberBetween(1, 7))->setTime(10, 0),
@@ -37,7 +37,7 @@ class InspectionFactory extends Factory
     public function reported(bool $recommended = true): static
     {
         return $this->state(fn (array $attributes) => [
-            'application_id' => Application::factory()->submitted(ApplicationStatus::Inspected),
+            'application_id' => Application::factory()->submitted(ApplicationStatusEnum::Inspected),
             'scheduled_at' => now()->subDay()->setTime(10, 0),
             'recommended' => $recommended,
             'notes' => $recommended ? null : fake()->sentence(),

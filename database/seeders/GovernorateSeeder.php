@@ -21,7 +21,7 @@ class GovernorateSeeder extends Seeder
         $governorates = json_decode(File::get(base_path(self::SNAPSHOT)), true, flags: JSON_THROW_ON_ERROR);
 
         foreach ($governorates as $governorate) {
-            Governorate::updateOrCreate(['geonames_id' => $governorate['geonames_id']], $governorate);
+            Governorate::updateOrCreate(['geonames_id' => $governorate['geonames_id']], [...$governorate, 'aliases' => json_encode($governorate['aliases'] ?? [], JSON_UNESCAPED_UNICODE)]);
         }
     }
 }

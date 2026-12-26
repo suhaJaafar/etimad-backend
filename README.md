@@ -2,7 +2,7 @@
 
 The Etimad (اعتماد) API: the accreditation system for the companies and offices that apply to join the delivery network. It replaces the paper process (documents, site inspection, the manager's decision) with a tracked workflow; [docs/strategy.md](docs/strategy.md) has the plan.
 
-Built on Laravel 13, PHP 8.4 and PostgreSQL. It serves two kinds of accounts through [Laravel Sanctum](https://laravel.com/docs/sanctum) bearer tokens:
+Built on Laravel 13, PHP 8.4 and PostgreSQL. It serves two kinds of accounts through JWT bearer tokens ([tymon/jwt-auth](https://github.com/tymondesigns/jwt-auth)):
 
 | Guard   | Table    | Routes prefix | Who                                                                                      |
 |---------|----------|---------------|------------------------------------------------------------------------------------------|
@@ -17,6 +17,7 @@ Both sign in with email and password. Authorization uses [spatie/laravel-permiss
 composer install
 cp .env.example .env            # then set DB_* and FRONTEND_URL
 php artisan key:generate
+php artisan jwt:secret          # signs the sign-in tokens
 php artisan migrate
 php artisan db:seed             # reference data everywhere, plus the demo data outside production (see Demo data)
 php artisan admin:create-owner "Your Name" you@example.com --password=secret123
@@ -32,14 +33,14 @@ Documents and inspection photos are uploaded up to 10 MB a file and 5 files at a
 
 ## Endpoints
 
-Every JSON response has the shape `{success, message, data}`; errors have `{success: false, message, errors}`. The API's messages are translated in `lang/ar.json`; set `APP_LOCALE=ar` to answer in Arabic.
+A single read answers with the resource itself, a list with `{data}` (plus `links` and `meta` when paginated), and a write with `{message}` and, when there is one, the entity in `data`. Errors are Laravel's own: `{message}`, plus `errors` per field for a 422, always as JSON. The API's messages are translated in `lang/ar.json`; set `APP_LOCALE=ar` to answer in Arabic.
 
 Public, per guard (`/api/admin/auth/...` and `/api/user/auth/...`):
 
-- `POST login` — `email`, `password`, `device_name` → `data.token`
+- `POST login` — `email`, `password` → `data.token`, valid for `JWT_TTL` minutes (60)
 - `POST forgot-password` — `email`
 - `POST reset-password` — `token`, `email`, `password`, `password_confirmation`
-- `POST register` — applicants only: `name`, `email`, `phone` (Iraqi mobile, any format; stored as `+9647…`), `password`, `password_confirmation`, `device_name`
+- `POST register` — applicants only: `name`, `email`, `phone` (Iraqi mobile, any format; stored as `+9647…`), `password`, `password_confirmation`
 
 Signed in (`Authorization: Bearer <token>`):
 
@@ -180,7 +181,7 @@ SEED=true docker compose up -d --build     # http://localhost:8000, health check
 docker compose exec app php artisan admin:create-owner "Your Name" you@example.com --password=secret123
 ```
 
-On start the container generates `APP_KEY` if it is empty (kept in the storage volume), caches the config outside `local`, runs the migrations, and runs the seeders when `SEED=true`. The `app-storage` volume holds the uploaded documents: back it up with the database. `docker compose down -v` deletes all data. To check documents with Ollama, run it on the host (or a GPU server) and set `DOCUMENT_ANALYZER=ollama`; the container reaches the host's at `http://host.docker.internal:11434` (`OLLAMA_URL`). The image has Imagick, Ghostscript and libheif for the conversion.
+On start the container generates `APP_KEY` and `JWT_SECRET` if they are empty (kept in the storage volume), caches the config outside `local`, runs the migrations, and runs the seeders when `SEED=true`. The `app-storage` volume holds the uploaded documents: back it up with the database. `docker compose down -v` deletes all data. To check documents with Ollama, run it on the host (or a GPU server) and set `DOCUMENT_ANALYZER=ollama`; the container reaches the host's at `http://host.docker.internal:11434` (`OLLAMA_URL`). The image has Imagick, Ghostscript and libheif for the conversion.
 
 ## API docs
 
@@ -190,14 +191,16 @@ The docs are on outside production (`SWAGGER_ENABLED`); title and description co
 
 ## Code layout
 
-- `app/Domain/{Auth,Accounts,Admins,Users,Roles,Permissions,Applications,Documents,DocumentTypes,Governorates,Inspections,Dashboard,Notifications}/{Actions,Queries}` — one class per use case, with a `handle` method
-- `app/Domain/Applications/Checklist.php` — what an application must hold and the status that follows; every document-driven status change goes through `RefreshApplicationStatus`
-- `app/Enums/LateReason.php`, `app/Enums/Problem.php` — each rule of the statistics as a query and as a check on one application, side by side
+- `app/Http/Modules/{Auth,Accounts,Admins,Users,Roles,Permissions,Applications,Documents,DocumentTypes,Governorates,Inspections,Dashboard,Notifications}/{Actions,Queries,DTOs}` — one `...Action` or `...Query` class per use case, with an `execute` method, and the `...Data` objects the controllers build from the validated input
+- `app/Http/Modules/Applications/Shared/Checklist.php` — what an application must hold and the status that follows; every document-driven status change goes through `RefreshApplicationStatusAction`
+- `app/LateReasonEnum.php`, `app/ProblemEnum.php` — each rule of the statistics as a query and as a check on one application, side by side
 - `app/Services/DocumentFileService.php` — the private disk and the signed links, for the documents and the inspection photos
 - `app/Services/DocumentAnalysis` — the automatic document check: the `DocumentAnalyzer` interface, its fake and Ollama implementations, the prompt every model is asked, and the conversion of the files to images
 - `app/Http/Controllers/{Admin,User}` — thin controllers; permission middleware is declared in their constructors
 - `routes/admin.php`, `routes/user.php` — mounted under `/api/admin` and `/api/user` in `bootstrap/app.php`
-- `app/Enums/Guard.php` — the two guards and what belongs to each
+- `app/*Enum.php` — the enums; the models have no casts, so their columns hold the plain values
+- `app/GuardEnum.php` — the two guards and what belongs to each
+- `app/Http/Middleware/EnsureAccountCanUseToken.php` — refuses the tokens of a deactivated account, or from before it was signed out of every device
 - `database/seeders/PermissionSeeder.php` — the permission catalog per guard; a new module adds its actions there
 
 ## Tests

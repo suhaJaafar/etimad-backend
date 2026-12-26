@@ -2,13 +2,14 @@
 
 namespace App\Console\Commands;
 
-use App\Enums\Guard;
+use App\GuardEnum;
 use App\Models\Admin;
 use App\Models\Role;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 
@@ -34,7 +35,7 @@ class CreateAdminOwner extends Command
             return $this->failWith($validator->errors()->all());
         }
 
-        $ownerRole = Role::query()->forGuard(Guard::Admin)->firstWhere('is_locked', true);
+        $ownerRole = Role::query()->forGuard(GuardEnum::Admin)->firstWhere('is_locked', true);
 
         if (! $ownerRole) {
             return $this->failWith(['The admin roles are missing. Run "php artisan db:seed --force" first.']);
@@ -53,7 +54,7 @@ class CreateAdminOwner extends Command
         }
 
         $admin = DB::transaction(function () use ($existing, $ownerRole, $password): Admin {
-            $admin = $existing ?? Admin::create(['name' => $this->argument('name'), 'email' => $this->argument('email'), 'password' => $password]);
+            $admin = $existing ?? Admin::create(['name' => $this->argument('name'), 'email' => $this->argument('email'), 'password' => Hash::make($password)]);
 
             // The owner must be able to sign in, so an existing deactivated account is turned back on.
             $admin->update(['is_active' => true]);
