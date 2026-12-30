@@ -122,6 +122,7 @@ A complete application goes on to the site inspection (الكشف الموقعي
 - `PUT /applications/{id}/inspection` — a new `scheduled_at`, another `inspector_id`, or both, until the report is filed; the applicant is told when the time changes (`inspections.schedule`)
 - `POST /applications/{id}/inspection/photos` (multipart `photos[]`, 1–5 JPG, PNG, WebP or HEIC, ≤ 10 MB each, up to 25 a visit) and `DELETE .../photos/{photoId}` — the assigned inspector (or the Super Admin), until the report is filed (`inspections.report`)
 - `POST /applications/{id}/inspection/report` — `recommended` (true/false), optional `notes`; needs at least one photo, then nothing about the visit changes (`inspections.report`)
+- `GET /inspectors` — who a visit can be given to, as `id` and `name`: the active staff with `inspections.report`, and the Super Admin (`inspections.schedule`)
 - `GET /inspections` — the visits in date order; `?mine=1` (the asking inspector's), `?inspector_id=`, `?reported=0|1`, `?from=` / `?to=` (days in `ETIMAD_TIMEZONE`), `?per_page=`. Each has the application's address and location, and `photos_count` (`inspections.view`)
 - `POST /applications/{id}/send-for-decision` — an inspected application, whose required documents are all still verified (`applications.review`)
 - `POST /applications/{id}/decision` — `decision` `approved` or `rejected`, `note` (required to reject; the applicant reads it). Approving needs every required document still verified (`applications.decide`)

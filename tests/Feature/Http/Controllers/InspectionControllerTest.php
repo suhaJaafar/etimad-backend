@@ -217,6 +217,20 @@ it('lists the visits in date order, by inspector, still to do or filed, and by B
         ->assertJsonPath('data.0.application.governorate.id', $done->application->governorate_id);
 });
 
+it('lists who a visit can be given to: the active staff who can inspect and the Super Admin, by name', function () {
+    $inspector = tap(adminWith(['inspections.report']))->update(['name' => 'Zaid']);
+    $superAdmin = tap(adminWith(locked: true))->update(['name' => 'Ahmed']);
+    tap(adminWith(['inspections.report']))->update(['is_active' => false]);
+    tap(adminWith(locked: true))->update(['is_active' => false]);
+
+    $this->actingAs(adminWith(['inspections.schedule']), 'admin')->getJson('/api/admin/inspectors')
+        ->assertOk()
+        ->assertExactJson(['data' => [
+            ['id' => $superAdmin->id, 'name' => 'Ahmed'],
+            ['id' => $inspector->id, 'name' => 'Zaid'],
+        ]]);
+});
+
 it('needs the right permission for each part of the inspection', function (string $method, string $uri, string $permission) {
     $inspection = Inspection::factory()->create();
     $uri = str_replace('{id}', (string) $inspection->application_id, $uri);
@@ -225,6 +239,7 @@ it('needs the right permission for each part of the inspection', function (strin
     $this->actingAs(adminWith($everythingElse), 'admin')->json($method, $uri)->assertForbidden();
 })->with([
     'list' => ['GET', '/api/admin/inspections', 'inspections.view'],
+    'inspectors' => ['GET', '/api/admin/inspectors', 'inspections.schedule'],
     'schedule' => ['POST', '/api/admin/applications/{id}/inspection', 'inspections.schedule'],
     'reschedule' => ['PUT', '/api/admin/applications/{id}/inspection', 'inspections.schedule'],
     'photos' => ['POST', '/api/admin/applications/{id}/inspection/photos', 'inspections.report'],

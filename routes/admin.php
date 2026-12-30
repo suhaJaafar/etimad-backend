@@ -33,6 +33,7 @@ Route::middleware(['auth:admin', 'account'])->group(function () {
     Route::get('governorates', [GovernorateController::class, 'index']);
     Route::get('dashboard', [DashboardController::class, 'index']);
     Route::get('inspections', [InspectionController::class, 'index']);
+    Route::get('inspectors', [InspectionController::class, 'inspectors']);
 
     Route::prefix('roles')->group(function () {
         Route::get('/', [RoleController::class, 'index']);

@@ -17,6 +17,7 @@ use App\Http\Modules\Inspections\DTOs\UploadInspectionPhotosData;
 use App\Http\Modules\Inspections\Queries\FindInspectionPhotoByIdQuery;
 use App\Http\Modules\Inspections\Queries\FindInspectionQuery;
 use App\Http\Modules\Inspections\Queries\ListInspectionsQuery;
+use App\Http\Modules\Inspections\Queries\ListInspectorsQuery;
 use App\Http\Requests\FileInspectionReportRequest;
 use App\Http\Requests\IndexInspectionRequest;
 use App\Http\Requests\RescheduleInspectionRequest;
@@ -34,6 +35,7 @@ class InspectionController extends Controller
 {
     public function __construct(
         private readonly ListInspectionsQuery $listInspectionsQuery,
+        private readonly ListInspectorsQuery $listInspectorsQuery,
         private readonly FindApplicationByIdQuery $findApplicationByIdQuery,
         private readonly FindInspectionQuery $findInspectionQuery,
         private readonly FindInspectionPhotoByIdQuery $findInspectionPhotoByIdQuery,
@@ -44,13 +46,21 @@ class InspectionController extends Controller
         private readonly FileInspectionReportAction $fileInspectionReportAction,
     ) {
         $this->middleware('permission:inspections.view')->only('index');
-        $this->middleware('permission:inspections.schedule')->only(['store', 'update']);
+        $this->middleware('permission:inspections.schedule')->only(['inspectors', 'store', 'update']);
         $this->middleware('permission:inspections.report')->only(['storePhotos', 'destroyPhoto', 'report']);
     }
 
     public function index(IndexInspectionRequest $request)
     {
         return InspectionResource::collection($this->listInspectionsQuery->execute(InspectionListData::fromArray($request->validated()), $request->user()));
+    }
+
+    /**
+     * Who a visit can be given to, for the scheduling form: names only, so it doesn't need admins.view.
+     */
+    public function inspectors()
+    {
+        return response()->json(['data' => $this->listInspectorsQuery->execute()->map->only(['id', 'name'])]);
     }
 
     public function store(ScheduleInspectionRequest $request, int $id)
